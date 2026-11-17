@@ -275,7 +275,9 @@
       this.getSettings = getSettings;
       this.audioCtx = null;
       this.audioUnlocked = false;
-      this.pushGranted = typeof Notification !== "undefined" && Notification.permission === "granted";
+      this.pushGranted =
+        Boolean(typeof window !== "undefined" && window.AndroidBridge) ||
+        (typeof Notification !== "undefined" && Notification.permission === "granted");
       this.lastSpokenAt = 0;
     }
 
@@ -349,6 +351,10 @@
     }
 
     async requestPushPermission() {
+      if (typeof window !== "undefined" && window.AndroidBridge) {
+        this.pushGranted = true;
+        return "granted";
+      }
       if (typeof Notification === "undefined") {
         return "unsupported";
       }
@@ -362,6 +368,18 @@
     }
 
     sendBrowserNotification(title, body, tag) {
+      if (
+        typeof window !== "undefined" &&
+        window.AndroidBridge &&
+        typeof window.AndroidBridge.showNotification === "function"
+      ) {
+        try {
+          window.AndroidBridge.showNotification(String(title || ""), String(body || ""));
+        } catch (_err) {
+          // Ignora falha na ponte nativa Android
+        }
+        return;
+      }
       if (!this.pushGranted || typeof Notification === "undefined") return;
       try {
         if (navigator.serviceWorker && navigator.serviceWorker.ready) {

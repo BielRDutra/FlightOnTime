@@ -5,3 +5,13 @@ __pycache__/
 .env
 *.log
 .venv/
+
+# Android / Gradle build outputs e assets copiados automaticamente
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/
+android/local.properties
+android/.idea/
+*.apk
+*.aab

@@ -23,7 +23,7 @@ Aplicativo Web / PWA de monitoramento aéreo em tempo real para a **TMA Brasíli
 - **Simulador de Cenário Real**:
   - Botão **⚡ Simular Cenário de Alternados** para testar tempestade `CB/TS` em Brasília com arremetida, esperas e desvios.
 
-## Como Executar Localmente
+## Como Executar Localmente (PC)
 
 Pré-requisito: apenas **Python 3.9+** (sem dependências externas).
 
@@ -37,10 +37,23 @@ Depois, abra no navegador:
 http://localhost:8080
 ```
 
+## Aplicativo Android Nativo (`.apk` Autônomo)
+
+A pasta `android/` contém um aplicativo Android nativo em Kotlin que roda **100% no celular** sem precisar manter o PC ligado (consulta diretamente Flightradar24, ADSB.fi, ADSB.lol, OpenSky, AviationWeather e os fluxos VHF reais em segundo plano, além de enviar notificações nativas do Android).
+
+### Como baixar o `.apk` compilado pelo GitHub Actions
+
+1. Faça o `git push` para o repositório no GitHub.
+2. Acesse a aba **Actions** do repositório no GitHub e abra o workflow **Build Android APK**.
+3. Quando concluir, baixe o artefato **`BSB-Alternados-Radar-APK`** na parte inferior da página.
+4. Descompacte o `.zip`, transfira o arquivo `app-debug.apk` para o celular Android e instale (autorizando a instalação de fontes desconhecidas).
+
 ## Estrutura de Arquivos
 
 - `server.py` — Servidor HTTP multithreaded + proxy paralelo ADS-B, METAR e streaming `/api/atc-stream`.
 - `index.html` — Estrutura do Web App / PWA (mapa radar, painel lateral com 4 abas e mini-player VHF).
 - `styles.css` — Tema aeronáutico escuro, marcadores FR24 e layout responsivo.
-- `app.js` — Motor geodésico/heurístico (`FlightTrackerEngine`), controlador de mapa (`RadarMapController`), rádio VHF (`AtcRadioController`), alertas (`AlertDispatcher`) e simulador (`SimulationEngine`).
+- `app.js` — Motor geodésico/heurístico (`FlightTrackerEngine`), controlador de mapa (`RadarMapController`), rádio VHF (`AtcRadioController`), alertas (`AlertDispatcher` com ponte Android) e simulador (`SimulationEngine`).
 - `manifest.json`, `sw.js`, `icon.svg` — Configuração PWA instalável e notificações.
+- `android/` — Projeto Android nativo (`MainActivity.kt`, `RadarNativeApi.kt` e configuração Gradle).
+- `.github/workflows/android-apk.yml` — Compilação automática do `.apk` no GitHub Actions.

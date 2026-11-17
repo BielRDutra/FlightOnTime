@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="radar_bg">#070B14</color>
+    <color name="radar_surface">#0F172A</color>
+    <color name="radar_cyan">#06B6D4</color>
+    <color name="radar_gold">#FBBF24</color>
+    <color name="radar_red">#EF4444</color>
+</resources>
