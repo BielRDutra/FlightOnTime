@@ -84,6 +84,11 @@
           <span id="btnSimLabel">Simular Cenário de Alternados</span>
         </button>
 
+        <button id="btnDownloadApk" class="btn btn-apk" type="button" title="Baixar aplicativo Android (.apk) pronto para instalar">
+          <span class="btn-icon">📱</span>
+          <span>Baixar APK</span>
+        </button>
+
         <button id="btnSettings" class="btn btn-ghost" type="button" title="Abrir Regras e Filtros de Alerta">
           <span class="btn-icon">⚙️</span>
           <span>Filtros</span>
@@ -444,6 +449,60 @@
         </div>
       </aside>
     </main>
+  </div>
+
+  <!-- Modal de Download Direto do APK Android -->
+  <div id="apkModal" class="apk-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="apkModalTitle">
+    <div class="apk-modal-card">
+      <div class="apk-modal-header">
+        <div>
+          <h2 id="apkModalTitle">📱 App Android — Flight on time</h2>
+          <p class="apk-modal-subtitle">Baixe o instalador <code>Flight-on-time.apk</code> direto (sem ZIP).</p>
+        </div>
+        <button id="btnCloseApkModal" class="btn-icon-close" type="button" aria-label="Fechar janela APK">✕</button>
+      </div>
+
+      <div id="apkStatusBox" class="apk-status-box">
+        <span id="apkStatusBadge" class="apk-status-pill pending">Verificando...</span>
+        <p id="apkStatusText">Consultando disponibilidade do APK compilado...</p>
+      </div>
+
+      <div class="apk-primary-actions">
+        <a id="btnApkDownloadDirect" class="btn btn-apk-primary is-disabled" href="/Flight-on-time.apk" download="Flight-on-time.apk" aria-disabled="true">
+          <span>⬇ Baixar Flight-on-time.apk</span>
+          <span id="apkSizeBadge" class="apk-size-chip">aguardando</span>
+        </a>
+        <button id="btnSyncApkNow" class="btn btn-outline" type="button">🔄 Atualizar Status</button>
+      </div>
+
+      <div class="apk-section">
+        <h3>1. Baixar no Celular pelo mesmo Wi-Fi (Sem login)</h3>
+        <p class="apk-hint">Abra o endereço abaixo no Google Chrome do seu Android conectado ao mesmo Wi-Fi:</p>
+        <div class="apk-url-row">
+          <input id="apkLanUrl" type="text" readonly value="http://127.0.0.1:8080/Flight-on-time.apk" aria-label="Link Wi-Fi do APK" />
+          <button id="btnCopyApkLan" class="btn btn-sm btn-outline" type="button">Copiar Link</button>
+        </div>
+      </div>
+
+      <div class="apk-section">
+        <h3>2. Links Diretos no GitHub (para usar fora de casa)</h3>
+        <p class="apk-hint">Se o repositório for privado, esteja logado na sua conta GitHub no navegador do celular.</p>
+        <div class="apk-links-row">
+          <a id="apkGithubReleasesLink" class="btn btn-sm btn-outline" href="https://github.com/BielRDutra/FlightOnTime/releases/latest" target="_blank" rel="noopener noreferrer">🏷 Abrir GitHub Releases (APK direto)</a>
+          <a id="apkGithubRawLink" class="btn btn-sm btn-outline" href="https://github.com/BielRDutra/FlightOnTime/raw/main/Flight-on-time.apk" target="_blank" rel="noopener noreferrer">📦 Download Raw no GitHub</a>
+          <a id="apkGithubActionsLink" class="btn btn-sm btn-ghost" href="https://github.com/BielRDutra/FlightOnTime/actions" target="_blank" rel="noopener noreferrer">⚙ Status do Build</a>
+        </div>
+      </div>
+
+      <div class="apk-steps">
+        <strong>Como instalar no Android:</strong>
+        <ol>
+          <li>Baixe o arquivo <code>Flight-on-time.apk</code> pelo botão acima ou pelo link Wi-Fi no celular.</li>
+          <li>Toque no arquivo baixado na barra de notificações ou no app <em>Downloads</em>.</li>
+          <li>Se o Android pedir permissão, toque em <strong>Configurações → Permitir desta fonte</strong> e conclua em <strong>Instalar</strong>.</li>
+        </ol>
+      </div>
+    </div>
   </div>
 
   <script

@@ -7,8 +7,11 @@ Serve o PWA estático e atua como proxy opcional para APIs públicas de ADS-B e 
 import json
 import mimetypes
 import os
+import socket
 import ssl
+import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -20,6 +23,18 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_PORT = int(os.environ.get("PORT", "8080"))
+
+mimetypes.add_type("application/vnd.android.package-archive", ".apk")
+
+APK_FILENAME = "Flight-on-time.apk"
+APK_PATH = BASE_DIR / APK_FILENAME
+GITHUB_REPO_WEB = "https://github.com/BielRDutra/FlightOnTime"
+GITHUB_RAW_APK_URL = "https://github.com/BielRDutra/FlightOnTime/raw/main/Flight-on-time.apk"
+GITHUB_RELEASES_URL = "https://github.com/BielRDutra/FlightOnTime/releases/latest"
+
+APK_SYNC_LOCK = threading.Lock()
+_LAST_APK_SYNC_TS = 0.0
+_LAST_APK_SYNC_NOTE = ""
 
 # Coordenadas de referência de Brasília (SBBR)
 SBBR_LAT = -15.8711
@@ -310,6 +325,133 @@ def fetch_adsb_merged() -> dict:
     }
 
 
+def _get_lan_ip() -> str:
+    """Detecta o IP local da rede Wi-Fi/LAN para download direto no celular."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            ip = sock.getsockname()[0]
+            if ip and not ip.startswith("127."):
+                return ip
+    except Exception:
+        pass
+    return "127.0.0.1"
+
+
+def _git_env() -> dict:
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=8")
+    return env
+
+
+def _get_apk_info():
+    """Retorna (ready, size_bytes, source_kind) do APK local ou em origin/main."""
+    if APK_PATH.is_file():
+        return True, APK_PATH.stat().st_size, "local"
+    try:
+        res = subprocess.run(
+            ["git", "cat-file", "-s", f"origin/main:{APK_FILENAME}"],
+            cwd=str(BASE_DIR),
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if res.returncode == 0 and res.stdout.strip().isdigit():
+            return True, int(res.stdout.strip()), "origin/main"
+    except Exception:
+        pass
+    return False, 0, "none"
+
+
+def _sync_apk_from_origin(force: bool = False) -> str:
+    """Busca o APK compilado no origin/main sem travar chamadas concorrentes."""
+    global _LAST_APK_SYNC_TS, _LAST_APK_SYNC_NOTE
+    with APK_SYNC_LOCK:
+        now = time.time()
+        cooldown = 2.0 if force else 15.0
+        if (now - _LAST_APK_SYNC_TS) < cooldown and _LAST_APK_SYNC_NOTE:
+            return _LAST_APK_SYNC_NOTE
+
+        _LAST_APK_SYNC_TS = now
+        try:
+            fetch_res = subprocess.run(
+                ["git", "fetch", "origin", "main", "--quiet"],
+                cwd=str(BASE_DIR),
+                env=_git_env(),
+                capture_output=True,
+                text=True,
+                timeout=12,
+            )
+            if fetch_res.returncode != 0:
+                _LAST_APK_SYNC_NOTE = "Falha temporária ao consultar o GitHub; tente novamente em instantes."
+                return _LAST_APK_SYNC_NOTE
+
+            has_blob = subprocess.run(
+                ["git", "cat-file", "-e", f"origin/main:{APK_FILENAME}"],
+                cwd=str(BASE_DIR),
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if has_blob.returncode == 0:
+                status_res = subprocess.run(
+                    ["git", "status", "--porcelain"],
+                    cwd=str(BASE_DIR),
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                )
+                if status_res.returncode == 0 and not status_res.stdout.strip():
+                    subprocess.run(
+                        ["git", "merge", "--ff-only", "origin/main", "--quiet"],
+                        cwd=str(BASE_DIR),
+                        capture_output=True,
+                        text=True,
+                        timeout=8,
+                    )
+                _LAST_APK_SYNC_NOTE = "APK pronto para download direto."
+            else:
+                _LAST_APK_SYNC_NOTE = "GitHub Actions ainda compilando o APK (~2 min após o push)."
+        except subprocess.TimeoutExpired:
+            _LAST_APK_SYNC_NOTE = "Tempo limite ao consultar o GitHub; tente clicar em Atualizar."
+        except Exception as exc:
+            _LAST_APK_SYNC_NOTE = f"Erro ao verificar APK: {exc}"
+        return _LAST_APK_SYNC_NOTE
+
+
+def get_apk_status_payload(port: int, sync: bool = False) -> dict:
+    """Retorna metadados de disponibilidade e links diretos do APK Android."""
+    ready, _, _ = _get_apk_info()
+    sync_note = ""
+    if sync or not ready:
+        sync_note = _sync_apk_from_origin(force=sync)
+        ready, size_bytes, source_kind = _get_apk_info()
+    else:
+        _, size_bytes, source_kind = _get_apk_info()
+        sync_note = "APK local pronto para download."
+
+    lan_ip = _get_lan_ip()
+    lan_base = f"http://{lan_ip}:{port}"
+    size_mb = round(size_bytes / (1024 * 1024), 2) if size_bytes > 0 else 0.0
+
+    return {
+        "ok": True,
+        "ready": ready,
+        "filename": APK_FILENAME,
+        "size_bytes": size_bytes,
+        "size_mb": size_mb,
+        "source_kind": source_kind,
+        "download_url": f"/{APK_FILENAME}",
+        "lan_url": f"{lan_base}/{APK_FILENAME}",
+        "lan_app_url": f"{lan_base}/",
+        "github_raw_url": GITHUB_RAW_APK_URL,
+        "github_releases_url": GITHUB_RELEASES_URL,
+        "github_actions_url": f"{GITHUB_REPO_WEB}/actions",
+        "sync_note": sync_note,
+    }
+
+
 class RadarRequestHandler(SimpleHTTPRequestHandler):
     """Handler HTTP para arquivos estáticos PWA e rotas /api/*."""
 
@@ -347,6 +489,73 @@ class RadarRequestHandler(SimpleHTTPRequestHandler):
                     "airport": "SBBR",
                 }
             )
+            return
+
+        if path == "/api/apk-status":
+            parsed = urllib.parse.urlparse(self.path)
+            qs = urllib.parse.parse_qs(parsed.query)
+            force_sync = (qs.get("sync") or ["0"])[0] in ("1", "true", "yes")
+            self._send_json(get_apk_status_payload(self.server.server_port, sync=force_sync))
+            return
+
+        if path == f"/{APK_FILENAME}":
+            ready, size_bytes, source_kind = _get_apk_info()
+            if not ready:
+                _sync_apk_from_origin(force=True)
+                ready, size_bytes, source_kind = _get_apk_info()
+            if not ready:
+                self._send_json(
+                    {
+                        "ok": False,
+                        "error": "APK ainda não disponível. Aguarde o GitHub Actions terminar (~2 min) e tente atualizar.",
+                    },
+                    status=HTTPStatus.NOT_FOUND,
+                )
+                return
+
+            if source_kind == "local":
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/vnd.android.package-archive")
+                self.send_header("Content-Length", str(size_bytes))
+                self.send_header("Content-Disposition", f'attachment; filename="{APK_FILENAME}"')
+                self.end_headers()
+                try:
+                    with open(APK_PATH, "rb") as fh:
+                        while True:
+                            chunk = fh.read(65536)
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+
+            try:
+                proc = subprocess.Popen(
+                    ["git", "cat-file", "blob", f"origin/main:{APK_FILENAME}"],
+                    cwd=str(BASE_DIR),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                )
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/vnd.android.package-archive")
+                self.send_header("Content-Length", str(size_bytes))
+                self.send_header("Content-Disposition", f'attachment; filename="{APK_FILENAME}"')
+                self.end_headers()
+                if proc.stdout is not None:
+                    while True:
+                        chunk = proc.stdout.read(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                proc.wait(timeout=10)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as exc:
+                try:
+                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
+                except Exception:
+                    pass
             return
 
         if path == "/api/adsb":

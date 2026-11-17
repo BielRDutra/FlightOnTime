@@ -2221,6 +2221,7 @@
       this.selectedHex = null;
       this.pollTimer = null;
       this.simTimer = null;
+      this.apkPollTimer = null;
       this.lastMetarFetch = 0;
 
       this.dispatcher = new AlertDispatcher(() => this.settings);
@@ -2285,6 +2286,66 @@
       document.getElementById("btnSettings").addEventListener("click", () => {
         this.switchTab("rules");
       });
+
+      // Botão e Modal de Download Direto do APK
+      const btnDownloadApk = document.getElementById("btnDownloadApk");
+      const apkModal = document.getElementById("apkModal");
+      if (btnDownloadApk) {
+        if (window.AndroidBridge) {
+          btnDownloadApk.classList.add("hidden");
+        } else {
+          btnDownloadApk.addEventListener("click", () => this.openApkModal());
+        }
+      }
+      const btnCloseApkModal = document.getElementById("btnCloseApkModal");
+      if (btnCloseApkModal) {
+        btnCloseApkModal.addEventListener("click", () => this.closeApkModal());
+      }
+      if (apkModal) {
+        apkModal.addEventListener("click", (ev) => {
+          if (ev.target === apkModal) this.closeApkModal();
+        });
+      }
+      window.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && apkModal && !apkModal.classList.contains("hidden")) {
+          this.closeApkModal();
+        }
+      });
+      const btnSyncApkNow = document.getElementById("btnSyncApkNow");
+      if (btnSyncApkNow) {
+        btnSyncApkNow.addEventListener("click", () => this.checkApkStatus(true));
+      }
+      const btnApkDownloadDirect = document.getElementById("btnApkDownloadDirect");
+      if (btnApkDownloadDirect) {
+        btnApkDownloadDirect.addEventListener("click", (ev) => {
+          if (btnApkDownloadDirect.classList.contains("is-disabled")) {
+            ev.preventDefault();
+            this.checkApkStatus(true);
+          }
+        });
+      }
+      const btnCopyApkLan = document.getElementById("btnCopyApkLan");
+      if (btnCopyApkLan) {
+        btnCopyApkLan.addEventListener("click", async () => {
+          const input = document.getElementById("apkLanUrl");
+          if (!input) return;
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(input.value);
+            } else {
+              input.select();
+              document.execCommand("copy");
+            }
+            const prev = btnCopyApkLan.textContent;
+            btnCopyApkLan.textContent = "Copiado!";
+            setTimeout(() => {
+              btnCopyApkLan.textContent = prev || "Copiar Link";
+            }, 1800);
+          } catch (_) {
+            input.select();
+          }
+        });
+      }
 
       // Controles do mapa
       const btnMapLayer = document.getElementById("btnMapLayer");
@@ -2962,6 +3023,108 @@
       `;
       document.getElementById("selReason").textContent = fl.reason;
       card.classList.remove("hidden");
+    }
+
+    openApkModal() {
+      const modal = document.getElementById("apkModal");
+      if (!modal) return;
+      modal.classList.remove("hidden");
+      this.checkApkStatus(false);
+    }
+
+    closeApkModal() {
+      const modal = document.getElementById("apkModal");
+      if (modal) modal.classList.add("hidden");
+      if (this.apkPollTimer) {
+        clearTimeout(this.apkPollTimer);
+        this.apkPollTimer = null;
+      }
+    }
+
+    async checkApkStatus(forceSync = false) {
+      const badge = document.getElementById("apkStatusBadge");
+      const text = document.getElementById("apkStatusText");
+      const btnDirect = document.getElementById("btnApkDownloadDirect");
+      const sizeBadge = document.getElementById("apkSizeBadge");
+      const lanInput = document.getElementById("apkLanUrl");
+      const btnSync = document.getElementById("btnSyncApkNow");
+      const relLink = document.getElementById("apkGithubReleasesLink");
+      const rawLink = document.getElementById("apkGithubRawLink");
+      const actLink = document.getElementById("apkGithubActionsLink");
+
+      if (this.apkPollTimer) {
+        clearTimeout(this.apkPollTimer);
+        this.apkPollTimer = null;
+      }
+
+      if (btnSync) {
+        btnSync.disabled = true;
+        btnSync.textContent = "⏳ Verificando...";
+      }
+
+      try {
+        const resp = await fetch(`/api/apk-status${forceSync ? "?sync=1" : ""}`, { cache: "no-store" });
+        const data = await resp.json();
+
+        if (lanInput && data.lan_url) {
+          lanInput.value = data.lan_url;
+        }
+        if (relLink && data.github_releases_url) relLink.href = data.github_releases_url;
+        if (rawLink && data.github_raw_url) rawLink.href = data.github_raw_url;
+        if (actLink && data.github_actions_url) actLink.href = data.github_actions_url;
+
+        if (data.ready) {
+          if (badge) {
+            badge.textContent = "PRONTO";
+            badge.className = "apk-status-pill ready";
+          }
+          if (text) {
+            text.textContent = data.sync_note || "APK compilado e disponível para instalação imediata.";
+          }
+          if (btnDirect) {
+            btnDirect.href = data.download_url || "/Flight-on-time.apk";
+            btnDirect.classList.remove("is-disabled");
+            btnDirect.setAttribute("aria-disabled", "false");
+          }
+          if (sizeBadge) {
+            sizeBadge.textContent = data.size_mb ? `${data.size_mb} MB` : "APK";
+          }
+        } else {
+          if (badge) {
+            badge.textContent = "COMPILANDO";
+            badge.className = "apk-status-pill pending";
+          }
+          if (text) {
+            text.textContent =
+              data.sync_note || "GitHub Actions ainda compilando o APK (~2 min após o push). Aguarde...";
+          }
+          if (btnDirect) {
+            btnDirect.classList.add("is-disabled");
+            btnDirect.setAttribute("aria-disabled", "true");
+          }
+          if (sizeBadge) {
+            sizeBadge.textContent = "aguardando";
+          }
+
+          const modal = document.getElementById("apkModal");
+          if (modal && !modal.classList.contains("hidden")) {
+            this.apkPollTimer = setTimeout(() => this.checkApkStatus(true), 12000);
+          }
+        }
+      } catch (err) {
+        if (badge) {
+          badge.textContent = "OFFLINE";
+          badge.className = "apk-status-pill pending";
+        }
+        if (text) {
+          text.textContent = "Não foi possível consultar o servidor local (/api/apk-status).";
+        }
+      } finally {
+        if (btnSync) {
+          btnSync.disabled = false;
+          btnSync.textContent = "🔄 Atualizar Status";
+        }
+      }
     }
   }
 
