@@ -1,0 +1,2953 @@
+/* ============================================================================
+ * BSB Alternados Radar — Monitoramento ADS-B & METAR de SBBR e Alternados
+ * ============================================================================ */
+
+(function () {
+  "use strict";
+
+  // ---------------------------------------------------------------------------
+  // 1. Referências Geográficas & Aeronáuticas
+  // ---------------------------------------------------------------------------
+  const SBBR = {
+    icao: "SBBR",
+    name: "Brasília (Pres. Juscelino Kubitschek)",
+    city: "Brasília",
+    lat: -15.8711,
+    lon: -47.9186,
+    elevFt: 3497,
+    // Pistas reais aproximadas 11L/29R (Norte) e 11R/29L (Sul) - rumo verdadeiro ~088° / 268°
+    runways: [
+      {
+        name1: "11L",
+        name2: "29R",
+        lat1: -15.8628,
+        lon1: -47.9348,
+        lat2: -15.8616,
+        lon2: -47.9049,
+        trueHdg1: 88,
+        trueHdg2: 268
+      },
+      {
+        name1: "11R",
+        name2: "29L",
+        lat1: -15.8794,
+        lon1: -47.9372,
+        lat2: -15.8781,
+        lon2: -47.9064,
+        trueHdg1: 88,
+        trueHdg2: 268
+      }
+    ]
+  };
+
+  const ALTERNATES = {
+    SBGO: { icao: "SBGO", name: "Goiânia (Santa Genoveva)", city: "Goiânia", lat: -16.6320, lon: -49.2207, elevFt: 2450 },
+    SBCF: { icao: "SBCF", name: "Confins (BH International)", city: "Confins/BH", lat: -19.6244, lon: -43.9719, elevFt: 2715 },
+    SBUL: { icao: "SBUL", name: "Uberlândia (Ten. Cel. Av. César Bombonato)", city: "Uberlândia", lat: -18.8836, lon: -48.2253, elevFt: 3094 },
+    SBPJ: { icao: "SBPJ", name: "Palmas (Brig. Lysias Rodrigues)", city: "Palmas", lat: -10.2915, lon: -48.3570, elevFt: 774 }
+  };
+
+  const AIRPORTS_LOOKUP = Object.assign({ SBBR }, ALTERNATES, {
+    SBGR: { icao: "SBGR", city: "Guarulhos", lat: -23.4356, lon: -46.4731 },
+    SBSP: { icao: "SBSP", city: "Congonhas", lat: -23.6261, lon: -46.6564 },
+    SBGL: { icao: "SBGL", city: "Galeão/Rio", lat: -22.8099, lon: -43.2505 },
+    SBRJ: { icao: "SBRJ", city: "Santos Dumont", lat: -22.9105, lon: -43.1631 },
+    SBKP: { icao: "SBKP", city: "Viracopos", lat: -23.0074, lon: -47.1345 },
+    SBSV: { icao: "SBSV", city: "Salvador", lat: -12.9086, lon: -38.3225 },
+    SBRF: { icao: "SBRF", city: "Recife", lat: -8.1265, lon: -34.9236 },
+    SBFZ: { icao: "SBFZ", city: "Fortaleza", lat: -3.7763, lon: -38.5326 },
+    SBBE: { icao: "SBBE", city: "Belém", lat: -1.3792, lon: -48.4763 },
+    SBEG: { icao: "SBEG", city: "Manaus", lat: -3.0386, lon: -60.0497 },
+    SBBV: { icao: "SBBV", city: "Boa Vista", lat: 2.8463, lon: -60.6901 },
+    SBCT: { icao: "SBCT", city: "Curitiba", lat: -25.5285, lon: -49.1758 },
+    SBPA: { icao: "SBPA", city: "Porto Alegre", lat: -29.9944, lon: -51.1714 },
+    SBFL: { icao: "SBFL", city: "Florianópolis", lat: -27.6703, lon: -48.5525 },
+    SBCY: { icao: "SBCY", city: "Cuiabá", lat: -15.6529, lon: -56.1167 },
+    SBCG: { icao: "SBCG", city: "Campo Grande", lat: -20.4687, lon: -54.6725 },
+    SBRP: { icao: "SBRP", city: "Ribeirão Preto", lat: -21.1364, lon: -47.7767 },
+    SBSR: { icao: "SBSR", city: "São José do Rio Preto", lat: -20.8166, lon: -49.4065 },
+    SBMO: { icao: "SBMO", city: "Maceió", lat: -9.5108, lon: -35.7917 },
+    SBSG: { icao: "SBSG", city: "Natal", lat: -5.7681, lon: -35.3761 },
+    SBTE: { icao: "SBTE", city: "Teresina", lat: -5.0599, lon: -42.8235 },
+    SBSL: { icao: "SBSL", city: "São Luís", lat: -2.5854, lon: -44.2341 },
+    SBLO: { icao: "SBLO", city: "Londrina", lat: -23.3336, lon: -51.1301 },
+    SBMG: { icao: "SBMG", city: "Maringá", lat: -23.4794, lon: -52.0122 },
+    SBFI: { icao: "SBFI", city: "Foz do Iguaçu", lat: -25.5962, lon: -54.4872 },
+    SBVT: { icao: "SBVT", city: "Vitória", lat: -20.2581, lon: -40.2864 },
+    SAEZ: { icao: "SAEZ", city: "Ezeiza/Buenos Aires", lat: -34.8222, lon: -58.5358 },
+    SABE: { icao: "SABE", city: "Aeroparque/Buenos Aires", lat: -34.5592, lon: -58.4156 },
+    SCEL: { icao: "SCEL", city: "Santiago", lat: -33.3930, lon: -70.7858 },
+    SUMU: { icao: "SUMU", city: "Montevidéu", lat: -34.8384, lon: -56.0308 },
+    SGAS: { icao: "SGAS", city: "Assunção", lat: -25.2399, lon: -57.5191 },
+    SKBO: { icao: "SKBO", city: "Bogotá", lat: 4.7016, lon: -74.1469 },
+    MPTO: { icao: "MPTO", city: "Panamá", lat: 9.0714, lon: -79.3835 },
+    SPJC: { icao: "SPJC", city: "Lima", lat: -12.0219, lon: -77.1143 },
+    KMIA: { icao: "KMIA", city: "Miami", lat: 25.7959, lon: -80.2870 },
+    KMCO: { icao: "KMCO", city: "Orlando", lat: 28.4312, lon: -81.3081 },
+    KATL: { icao: "KATL", city: "Atlanta", lat: 33.6407, lon: -84.4277 },
+    KJFK: { icao: "KJFK", city: "Nova York", lat: 40.6413, lon: -73.7781 },
+    LPPT: { icao: "LPPT", city: "Lisboa", lat: 38.7742, lon: -9.1342 },
+    LEMD: { icao: "LEMD", city: "Madri", lat: 40.4983, lon: -3.5676 }
+  });
+
+  const AIRLINE_MAP = {
+    TAM: "LATAM Brasil",
+    LAN: "LATAM Airlines",
+    GLO: "GOL Linhas Aéreas",
+    AZU: "Azul Linhas Aéreas",
+    ACN: "Azul Conecta",
+    PTB: "Voepass",
+    FAB: "Força Aérea Brasileira",
+    BRS: "Força Aérea Brasileira",
+    TTL: "Total Linhas Aéreas",
+    SID: "Sideral Air Cargo",
+    DAE: "DHL Aero Expreso",
+    DHK: "DHL Air",
+    MGL: "Modern Logistics",
+    GTI: "Atlas Air",
+    FDX: "FedEx Express",
+    UPS: "UPS Airlines",
+    ONE: "Avianca",
+    AVA: "Avianca",
+    TAP: "TAP Air Portugal",
+    CMP: "Copa Airlines",
+    AAL: "American Airlines",
+    IBE: "Iberia",
+    AEA: "Air Europa",
+    QTR: "Qatar Airways",
+    ARG: "Aerolíneas Argentinas",
+    AFR: "Air France",
+    KLM: "KLM",
+    DLH: "Lufthansa",
+    UAL: "United Airlines",
+    DAL: "Delta Air Lines",
+    BOV: "Boliviana de Aviación"
+  };
+
+  const AIRLINE_FILTER_META = {
+    all: { selectLabel: "Cias: Todas", pillLabel: "Todas" },
+    LATAM: { selectLabel: "LATAM", pillLabel: "LATAM" },
+    GOL: { selectLabel: "GOL", pillLabel: "GOL" },
+    AZUL: { selectLabel: "Azul", pillLabel: "Azul" },
+    VOEPASS: { selectLabel: "Voepass", pillLabel: "Voepass" },
+    INTL: { selectLabel: "Internacionais", pillLabel: "Internac." },
+    CARGO: { selectLabel: "Cargueiros", pillLabel: "Cargo" },
+    MIL: { selectLabel: "Militar / FAB", pillLabel: "FAB" },
+    GA: { selectLabel: "Executiva / Geral", pillLabel: "Executiva" }
+  };
+
+  function getAirlineCategory(callsign) {
+    const cs = String(callsign || "").trim().toUpperCase();
+    const prefix = cs.slice(0, 3);
+    if (prefix === "TAM" || prefix === "LAN" || prefix === "LPE") return "LATAM";
+    if (prefix === "GLO") return "GOL";
+    if (prefix === "AZU" || prefix === "ACN") return "AZUL";
+    if (prefix === "PTB") return "VOEPASS";
+    if (/^(SID|TTL|DAE|DHK|MGL|GTI|FDX|UPS|ABJ)$/.test(prefix)) return "CARGO";
+    if (prefix === "FAB" || prefix === "BRS") return "MIL";
+    if (/^(AAL|TAP|CMP|IBE|AEA|QTR|ARG|AVA|ONE|AFR|KLM|DLH|UAL|DAL|BOV|SKU|TPA|BAW|AZA|SWR|UAE)$/.test(prefix)) return "INTL";
+    return "GA";
+  }
+
+  const ALERT_META = {
+    DIVERT_FROM_SBBR: {
+      label: "ALTERNANDO DE SBBR",
+      color: "#ef4444",
+      ttsPrefix: "Alerta de voo alternando de Brasília",
+      priority: 4
+    },
+    DIVERT_TO_SBBR: {
+      label: "ALTERNANDO PARA SBBR",
+      color: "#a855f7",
+      ttsPrefix: "Alerta de voo alternando para Brasília",
+      priority: 3
+    },
+    GO_AROUND_SBBR: {
+      label: "ARREMETIDA EM SBBR",
+      color: "#fb7185",
+      ttsPrefix: "Alerta de arremetida em Brasília",
+      priority: 2
+    },
+    HOLDING_SBBR: {
+      label: "EM ÓRBITA / ESPERA",
+      color: "#f59e0b",
+      ttsPrefix: "Atenção, aeronave em órbita de espera em Brasília",
+      priority: 1
+    },
+    NORMAL: {
+      label: "NORMAL",
+      color: "#fbbf24",
+      priority: 0
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // 2. Funções Geodésicas & Aeronáuticas
+  // ---------------------------------------------------------------------------
+  const DEG2RAD = Math.PI / 180;
+  const RAD2DEG = 180 / Math.PI;
+  const EARTH_RADIUS_NM = 3440.065;
+
+  function haversineNM(lat1, lon1, lat2, lon2) {
+    const dLat = (lat2 - lat1) * DEG2RAD;
+    const dLon = (lon2 - lon1) * DEG2RAD;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * DEG2RAD) * Math.cos(lat2 * DEG2RAD) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * EARTH_RADIUS_NM * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function bearingDeg(lat1, lon1, lat2, lon2) {
+    const phi1 = lat1 * DEG2RAD;
+    const phi2 = lat2 * DEG2RAD;
+    const dLam = (lon2 - lon1) * DEG2RAD;
+    const y = Math.sin(dLam) * Math.cos(phi2);
+    const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLam);
+    return ((Math.atan2(y, x) * RAD2DEG) + 360) % 360;
+  }
+
+  function angleDiff(a, b) {
+    if (a == null || b == null) return 180;
+    const d = Math.abs((a - b + 540) % 360 - 180);
+    return d;
+  }
+
+  function signedAngleDiff(fromDeg, toDeg) {
+    return ((toDeg - fromDeg + 540) % 360) - 180;
+  }
+
+  function projectPoint(lat, lon, brgDeg, distNM) {
+    const angDist = distNM / EARTH_RADIUS_NM;
+    const brg = brgDeg * DEG2RAD;
+    const lat1 = lat * DEG2RAD;
+    const lon1 = lon * DEG2RAD;
+
+    const lat2 = Math.asin(
+      Math.sin(lat1) * Math.cos(angDist) +
+      Math.cos(lat1) * Math.sin(angDist) * Math.cos(brg)
+    );
+    const lon2 = lon1 + Math.atan2(
+      Math.sin(brg) * Math.sin(angDist) * Math.cos(lat1),
+      Math.cos(angDist) - Math.sin(lat1) * Math.sin(lat2)
+    );
+    return [lat2 * RAD2DEG, lon2 * RAD2DEG];
+  }
+
+  function isAlignedWithSBBRRunways(track) {
+    if (track == null) return false;
+    return angleDiff(track, 88) <= 32 || angleDiff(track, 268) <= 32;
+  }
+
+  function isOnSBBRRunwayAxis(lat, lon, distNM) {
+    if (distNM <= 2.5) return true;
+    const brgTo = bearingDeg(lat, lon, SBBR.lat, SBBR.lon);
+    const brgFrom = bearingDeg(SBBR.lat, SBBR.lon, lat, lon);
+    return (
+      angleDiff(brgTo, 88) <= 25 ||
+      angleDiff(brgTo, 268) <= 25 ||
+      angleDiff(brgFrom, 88) <= 25 ||
+      angleDiff(brgFrom, 268) <= 25
+    );
+  }
+
+  function getAirlineName(callsign) {
+    if (!callsign || callsign.length < 3) return "Aviação Geral / Privado";
+    const prefix = callsign.slice(0, 3).toUpperCase();
+    return AIRLINE_MAP[prefix] || "Operador Comercial / Executivo";
+  }
+
+  function formatAlt(alt) {
+    if (alt === "ground") return "SOLO";
+    if (alt == null || Number.isNaN(alt)) return "---";
+    return `${Math.round(alt).toLocaleString("pt-BR")} ft`;
+  }
+
+  function formatTime(ts) {
+    return new Date(ts).toLocaleTimeString("pt-BR", { hour12: false });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. Módulo de Alerta Sonoro, Voz (TTS) & Notificações
+  // ---------------------------------------------------------------------------
+  class AlertDispatcher {
+    constructor(getSettings) {
+      this.getSettings = getSettings;
+      this.audioCtx = null;
+      this.audioUnlocked = false;
+      this.pushGranted = typeof Notification !== "undefined" && Notification.permission === "granted";
+      this.lastSpokenAt = 0;
+    }
+
+    unlockAudio() {
+      const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextCtor) return false;
+      if (!this.audioCtx) {
+        this.audioCtx = new AudioContextCtor();
+      }
+      if (this.audioCtx.state === "suspended") {
+        this.audioCtx.resume().catch(() => {});
+      }
+      this.audioUnlocked = true;
+      return true;
+    }
+
+    playTone(alertType) {
+      const settings = this.getSettings();
+      if (!settings.soundEnabled) return;
+      if (!this.unlockAudio()) return;
+
+      const vol = Math.max(0.02, Math.min(1, settings.volume / 100)) * 0.28;
+      const now = this.audioCtx.currentTime;
+
+      const scheduleBeep = (freq, startOffset, duration, wave = "sine") => {
+        const osc = this.audioCtx.createOscillator();
+        const gain = this.audioCtx.createGain();
+        osc.type = wave;
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(0.0001, now + startOffset);
+        gain.gain.exponentialRampToValueAtTime(vol, now + startOffset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+        osc.connect(gain);
+        gain.connect(this.audioCtx.destination);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + duration + 0.02);
+      };
+
+      if (alertType === "DIVERT_FROM_SBBR" || alertType === "DIVERT_TO_SBBR") {
+        // Duplo tom aeronáutico de urgência (HI-LO-HI)
+        scheduleBeep(987.77, 0.0, 0.18, "triangle");
+        scheduleBeep(739.99, 0.21, 0.18, "triangle");
+        scheduleBeep(987.77, 0.44, 0.26, "triangle");
+      } else if (alertType === "GO_AROUND_SBBR") {
+        scheduleBeep(880, 0.0, 0.14, "sawtooth");
+        scheduleBeep(1174.66, 0.17, 0.22, "sawtooth");
+      } else {
+        // Holding / Teste
+        scheduleBeep(659.25, 0.0, 0.16, "sine");
+        scheduleBeep(880, 0.2, 0.2, "sine");
+      }
+    }
+
+    speak(text) {
+      const settings = this.getSettings();
+      if (!settings.ttsEnabled || !("speechSynthesis" in window)) return;
+      const now = Date.now();
+      if (now - this.lastSpokenAt < 2500) return;
+      this.lastSpokenAt = now;
+
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "pt-BR";
+        utter.rate = 1.05;
+        utter.volume = Math.max(0.1, Math.min(1, settings.volume / 100));
+        window.speechSynthesis.speak(utter);
+      } catch (_err) {
+        // Ignora erro caso navegador bloqueie TTS antes de interação
+      }
+    }
+
+    async requestPushPermission() {
+      if (typeof Notification === "undefined") {
+        return "unsupported";
+      }
+      if (Notification.permission === "granted") {
+        this.pushGranted = true;
+        return "granted";
+      }
+      const res = await Notification.requestPermission();
+      this.pushGranted = res === "granted";
+      return res;
+    }
+
+    sendBrowserNotification(title, body, tag) {
+      if (!this.pushGranted || typeof Notification === "undefined") return;
+      try {
+        if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+          navigator.serviceWorker.ready.then((reg) => {
+            if (reg && reg.showNotification) {
+              reg.showNotification(title, {
+                body,
+                tag,
+                icon: "/icon.svg",
+                badge: "/icon.svg",
+                renotify: true
+              });
+            }
+          }).catch(() => {
+            new Notification(title, { body, tag, icon: "/icon.svg" });
+          });
+        } else {
+          new Notification(title, { body, tag, icon: "/icon.svg" });
+        }
+      } catch (_err) {
+        // Fallback silencioso
+      }
+    }
+
+    dispatch(alertObj) {
+      this.playTone(alertObj.type);
+      const speechText = alertObj.speechText || `${ALERT_META[alertObj.type].ttsPrefix}: ${alertObj.callsign}. ${alertObj.summary}`;
+      this.speak(speechText);
+      this.sendBrowserNotification(
+        `${ALERT_META[alertObj.type].label} • ${alertObj.callsign}`,
+        alertObj.summary,
+        `${alertObj.hex}-${alertObj.type}`
+      );
+    }
+
+    testAlert() {
+      this.unlockAudio();
+      this.playTone("DIVERT_FROM_SBBR");
+      this.speak("Teste de alerta sonoro ativado. Radar Brasília monitorando voos alternando.");
+      this.sendBrowserNotification(
+        "BSB Alternados Radar — Teste OK",
+        "Alertas sonoros e notificações operacionais em Brasília (SBBR).",
+        "bsb-test"
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. Motor Heurístico de Detecção de Alternados (FlightTrackerEngine)
+  // ---------------------------------------------------------------------------
+  class FlightTrackerEngine {
+    constructor(getSettings) {
+      this.getSettings = getSettings;
+      this.tracks = new Map();       // hex -> histórico de telemetria
+      this.routesCache = new Map();  // callsign -> { origin, destination }
+      this.activeAlerts = [];        // lista ordenada por horário desc
+      this.emittedKeys = new Set();  // evita alertas duplicados contínuos
+    }
+
+    reset() {
+      this.tracks.clear();
+      this.activeAlerts = [];
+      this.emittedKeys.clear();
+    }
+
+    setRoute(callsign, origin, destination) {
+      if (!callsign) return;
+      this.routesCache.set(callsign.trim().toUpperCase(), { origin, destination });
+    }
+
+    getRoute(callsign) {
+      if (!callsign) return null;
+      return this.routesCache.get(callsign.trim().toUpperCase()) || null;
+    }
+
+    findNearestAlternateCandidate(lat, lon, track) {
+      let best = null;
+      let bestScore = Infinity;
+      for (const icao of Object.keys(ALTERNATES)) {
+        const apt = ALTERNATES[icao];
+        const dist = haversineNM(lat, lon, apt.lat, apt.lon);
+        const brg = bearingDeg(lat, lon, apt.lat, apt.lon);
+        const diff = angleDiff(track, brg);
+        if (diff <= 22) {
+          const score = diff + dist * 0.05;
+          if (score < bestScore) {
+            bestScore = score;
+            best = { airport: apt, bearingDiff: diff, distNM: dist };
+          }
+        }
+      }
+      return best;
+    }
+
+    processSnapshot(rawAircraftList, onNewAlert) {
+      const settings = this.getSettings();
+      const now = Date.now();
+      const processedFlights = [];
+
+      for (const ac of rawAircraftList) {
+        if (ac.lat == null || ac.lon == null) continue;
+        const hex = String(ac.hex || ac.icao24 || ac.flight || Math.random()).toLowerCase();
+        const callsign = String(ac.flight || ac.r || hex).trim().toUpperCase();
+        const alt = ac.alt_baro === "ground" ? 3497 : Number(ac.alt_baro ?? ac.alt_geom ?? ac.alt ?? 0);
+        const isGround = ac.alt_baro === "ground";
+        const gs = Number(ac.gs ?? 0);
+        const track = ac.track != null ? Number(ac.track) : null;
+        const vrate = Number(ac.baro_rate ?? 0);
+
+        const distSBBR = haversineNM(ac.lat, ac.lon, SBBR.lat, SBBR.lon);
+        const distSBGO = haversineNM(ac.lat, ac.lon, ALTERNATES.SBGO.lat, ALTERNATES.SBGO.lon);
+        const brgFromSBBR = bearingDeg(SBBR.lat, SBBR.lon, ac.lat, ac.lon);
+        const brgToSBBR = bearingDeg(ac.lat, ac.lon, SBBR.lat, SBBR.lon);
+
+        // Rota conhecida (vinda de FR24, routeset, cache ou simulação)
+        let route = this.getRoute(callsign);
+        if (ac.origin || ac.destination) {
+          const nextOrigin = ac.origin || route?.origin || "---";
+          const nextDest = ac.destination || route?.destination || "---";
+          if (!route || route.origin !== nextOrigin || route.destination !== nextDest) {
+            route = { origin: nextOrigin, destination: nextDest };
+            this.setRoute(callsign, route.origin, route.destination);
+          }
+        }
+
+        let state = this.tracks.get(hex);
+        if (!state) {
+          state = {
+            hex,
+            callsign,
+            history: [],
+            minAltNearSBBR: Infinity,
+            minDistSBBR: Infinity,
+            wasApproachingSBBR: false,
+            wasGoAroundSBBR: false,
+            wasHoldingSBBR: false,
+            wasLowNearSBGO: false,
+            statusType: "NORMAL",
+            alternateTarget: null,
+            reason: "Tráfego monitorado dentro dos parâmetros normais.",
+            lastAlertType: null
+          };
+          this.tracks.set(hex, state);
+        }
+
+        state.callsign = callsign;
+        state.history.push({
+          ts: now,
+          lat: ac.lat,
+          lon: ac.lon,
+          alt,
+          isGround,
+          gs,
+          track,
+          vrate,
+          distSBBR,
+          distSBGO
+        });
+        if (state.history.length > 35) {
+          state.history.shift();
+        }
+
+        if (isGround) {
+          processedFlights.push(this._buildFlightDTO(ac, state, route, distSBBR, alt, gs, track, vrate));
+          continue;
+        }
+
+        // Atualiza memória de comportamento prévio
+        const originIsSBBR = route && route.origin === "SBBR";
+        const destKnownNotSBBR = route && route.destination && route.destination !== "---" && route.destination !== "SBBR";
+        if (distSBBR < state.minDistSBBR) {
+          state.minDistSBBR = distSBBR;
+        }
+        if (!originIsSBBR && !destKnownNotSBBR && distSBBR <= 35 && alt <= 13000) {
+          state.wasApproachingSBBR = true;
+          if (alt < state.minAltNearSBBR) {
+            state.minAltNearSBBR = alt;
+          }
+        }
+        if (distSBGO <= 20 && alt <= 9000) {
+          state.wasLowNearSBGO = true;
+        }
+
+        // Calcula métricas de janela histórica
+        const hist = state.history;
+        const first = hist[0];
+        const deltaDistSBBR = distSBBR - first.distSBBR;
+
+        let detectedType = "NORMAL";
+        let alternateTarget = null;
+        let reason = "Operação regular na área de cobertura.";
+
+        // ---------------------------------------------------------------------
+        // REGRA 1: Arremetida (Go-Around) em SBBR
+        // ---------------------------------------------------------------------
+        const hadGround = hist.some((p) => p.isGround);
+        const startedOnRunway =
+          first.distSBBR <= 2.5 &&
+          first.alt <= 4300 &&
+          hist.every((p, idx) => idx === 0 || p.distSBBR >= hist[idx - 1].distSBBR - 0.15);
+
+        let goAroundMatch = false;
+        let goAroundMinAlt = state.minAltNearSBBR;
+
+        if (
+          settings.enableGoAround &&
+          !originIsSBBR &&
+          !hadGround &&
+          !startedOnRunway &&
+          distSBBR <= 8 &&
+          isAlignedWithSBBRRunways(track) &&
+          isOnSBBRRunwayAxis(ac.lat, ac.lon, distSBBR) &&
+          hist.length >= 3
+        ) {
+          let minIdx = -1;
+          let minPoint = null;
+          for (let i = 0; i < hist.length; i++) {
+            const p = hist[i];
+            if (
+              !p.isGround &&
+              p.distSBBR <= 6.5 &&
+              isOnSBBRRunwayAxis(p.lat, p.lon, p.distSBBR) &&
+              (!minPoint || p.alt < minPoint.alt)
+            ) {
+              minPoint = p;
+              minIdx = i;
+            }
+          }
+
+          if (minPoint && minIdx >= 1 && minIdx < hist.length - 1) {
+            const approachSlice = hist.slice(0, minIdx + 1);
+            let alignedDescendingCount = 0;
+            for (let i = 0; i < approachSlice.length; i++) {
+              const p = approachSlice[i];
+              const altDropping = i > 0 && p.alt < approachSlice[i - 1].alt - 30;
+              if (isAlignedWithSBBRRunways(p.track) && (p.vrate <= -300 || altDropping)) {
+                alignedDescendingCount += 1;
+              }
+            }
+
+            const approachedFromOutside =
+              approachSlice.some((p) => !p.isGround && p.distSBBR >= 2.5) &&
+              approachSlice[0].distSBBR >= minPoint.distSBBR + 0.2;
+            const lowAltAndSpeed =
+              minPoint.alt <= settings.goAroundAlt &&
+              minPoint.gs >= 95 &&
+              minPoint.gs <= 185;
+            const climbedAndAccelerated =
+              alt >= minPoint.alt + 350 &&
+              vrate >= 700 &&
+              (gs >= minPoint.gs + 6 || (minPoint.gs <= 145 && gs >= 150));
+
+            if (alignedDescendingCount >= 2 && approachedFromOutside && lowAltAndSpeed && climbedAndAccelerated) {
+              goAroundMatch = true;
+              goAroundMinAlt = minPoint.alt;
+            }
+          }
+        }
+
+        if (goAroundMatch) {
+          detectedType = "GO_AROUND_SBBR";
+          state.wasGoAroundSBBR = true;
+          reason = `Arremetida detectada a ${distSBBR.toFixed(1)} NM de SBBR (alt mín ${Math.round(goAroundMinAlt)} ft -> subindo a +${Math.round(vrate)} fpm e ${Math.round(gs)} kt alinhado à pista).`;
+        }
+
+        // ---------------------------------------------------------------------
+        // REGRA 2: Órbita de Espera Real (Holding em circuito fechado na TMA SBBR)
+        // Usa soma com sinal (curvas em S se cancelam) + deslocamento líquido / caminho
+        // para não confundir curvas acentuadas de STAR/plano de voo com espera.
+        // ---------------------------------------------------------------------
+        const windowHist = hist.slice(-14);
+        let netSignedTurnDeg = 0;
+        let pathLengthNM = 0;
+        for (let i = 1; i < windowHist.length; i++) {
+          if (windowHist[i].track != null && windowHist[i - 1].track != null) {
+            netSignedTurnDeg += signedAngleDiff(windowHist[i - 1].track, windowHist[i].track);
+          }
+          pathLengthNM += haversineNM(
+            windowHist[i - 1].lat,
+            windowHist[i - 1].lon,
+            windowHist[i].lat,
+            windowHist[i].lon
+          );
+        }
+        const netDisplacementNM = windowHist.length >= 2
+          ? haversineNM(windowHist[0].lat, windowHist[0].lon, ac.lat, ac.lon)
+          : 0;
+        const closedLoopRatio = pathLengthNM > 0.1 ? netDisplacementNM / pathLengthNM : 1;
+        const requiredHoldDeg = Math.max(settings.holdingAngle, 300);
+
+        if (
+          settings.enableHolding &&
+          !originIsSBBR &&
+          windowHist.length >= 6 &&
+          distSBBR >= 8 &&
+          distSBBR <= 55 &&
+          alt >= 6500 &&
+          alt <= 21000 &&
+          Math.abs(netSignedTurnDeg) >= requiredHoldDeg &&
+          pathLengthNM >= 5.5 &&
+          closedLoopRatio <= 0.52
+        ) {
+          detectedType = "HOLDING_SBBR";
+          state.wasHoldingSBBR = true;
+          reason = `Órbita fechada na TMA Brasília (${Math.round(Math.abs(netSignedTurnDeg))}° no mesmo sentido, desloc. ${netDisplacementNM.toFixed(1)}/${pathLengthNM.toFixed(1)} NM a ${distSBBR.toFixed(1)} NM de SBBR).`;
+        }
+
+        // ---------------------------------------------------------------------
+        // REGRA 3: Alternando DE Brasília (SBBR -> Outro Aeroporto)
+        // ---------------------------------------------------------------------
+        let increasingDistSteps = 0;
+        for (let i = hist.length - 1; i >= 1; i--) {
+          if (hist[i].distSBBR > hist[i - 1].distSBBR + 0.1) {
+            increasingDistSteps += 1;
+          } else {
+            break;
+          }
+        }
+
+        const destIsSBBR = route && route.destination === "SBBR";
+        const priorSBBREvent =
+          !originIsSBBR &&
+          !destKnownNotSBBR &&
+          (state.wasApproachingSBBR || state.wasGoAroundSBBR || state.wasHoldingSBBR || destIsSBBR);
+        const movedOutAfterSBBR =
+          state.minDistSBBR <= 35 &&
+          distSBBR - state.minDistSBBR >= 5.0 &&
+          increasingDistSteps >= 3 &&
+          deltaDistSBBR > 3.5 &&
+          angleDiff(track, brgToSBBR) >= 100 &&
+          angleDiff(track, brgFromSBBR) <= 55;
+        const altCand = this.findNearestAlternateCandidate(ac.lat, ac.lon, track);
+        const gainedAltOrCruise =
+          alt >= state.minAltNearSBBR + 1200 ||
+          alt >= 12500 ||
+          (altCand && altCand.airport.icao === "SBGO" && vrate <= -300 && distSBBR >= 25);
+
+        if (
+          settings.enableDivertFrom &&
+          priorSBBREvent &&
+          movedOutAfterSBBR &&
+          distSBBR >= 10 &&
+          gainedAltOrCruise &&
+          (vrate >= 300 || alt >= 12500 || (altCand && altCand.airport.icao === "SBGO" && vrate <= -300 && distSBBR >= 25)) &&
+          altCand &&
+          altCand.bearingDiff <= 18
+        ) {
+          detectedType = "DIVERT_FROM_SBBR";
+          alternateTarget = altCand.airport.icao;
+          reason = `Voo ${destIsSBBR ? "com destino SBBR" : "que operou na TMA SBBR"} mudou de rota (+${(distSBBR - state.minDistSBBR).toFixed(1)} NM da aproximação) na proa ${Math.round(track)}° rumo a ${altCand.airport.icao} (${altCand.airport.city}, ${altCand.distNM.toFixed(0)} NM).`;
+        }
+
+        // ---------------------------------------------------------------------
+        // REGRA 4: Alternando PARA Brasília (Outro Aeroporto -> SBBR)
+        // Exige alteração drástica do plano de voo original, evitando falsos positivos
+        // de aeronaves em rota/descida para outros destinos (ex.: GRU via VOR BSB).
+        // ---------------------------------------------------------------------
+        const headingToSBBR = angleDiff(track, brgToSBBR) <= 20;
+        const approachingFromSBGO =
+          state.wasLowNearSBGO &&
+          angleDiff(track, 55) <= 28 &&
+          angleDiff(track, brgToSBBR) <= 22 &&
+          distSBBR < first.distSBBR - 2.0;
+
+        const plannedApt = destKnownNotSBBR ? AIRPORTS_LOOKUP[route.destination] : null;
+        const brgToPlannedDest = plannedApt ? bearingDeg(ac.lat, ac.lon, plannedApt.lat, plannedApt.lon) : null;
+        const distToPlannedNow = plannedApt ? haversineNM(ac.lat, ac.lon, plannedApt.lat, plannedApt.lon) : null;
+        const distToPlannedFirst = plannedApt ? haversineNM(first.lat, first.lon, plannedApt.lat, plannedApt.lon) : null;
+        const movingAwayFromPlanned = distToPlannedNow != null && distToPlannedFirst != null
+          ? distToPlannedNow >= distToPlannedFirst - 0.5
+          : false;
+        const maxTurnFromStart = hist.reduce((mx, p) => Math.max(mx, angleDiff(first.track, p.track)), 0);
+        const sharpCourseChange =
+          first.track != null &&
+          track != null &&
+          (angleDiff(first.track, track) >= 45 || maxTurnFromStart >= 45);
+        const abandonedPlannedRoute = brgToPlannedDest != null
+          ? (angleDiff(track, brgToPlannedDest) >= 65 || movingAwayFromPlanned)
+          : sharpCourseChange;
+        const terminalSBBRProfile =
+          distSBBR <= 28 &&
+          alt <= 11500 &&
+          gs <= 270 &&
+          vrate <= -400 &&
+          headingToSBBR;
+        const drasticDivertToSBBR = destKnownNotSBBR && abandonedPlannedRoute && terminalSBBRProfile;
+
+        if (
+          settings.enableDivertTo &&
+          detectedType === "NORMAL" &&
+          (approachingFromSBGO || drasticDivertToSBBR)
+        ) {
+          detectedType = "DIVERT_TO_SBBR";
+          alternateTarget = "SBBR";
+          const origDest = destKnownNotSBBR ? route.destination : "SBGO";
+          reason = approachingFromSBGO
+            ? `Voo originalmente para ${origDest} deixou a aproximação de Goiânia e segue para Brasília (SBBR) a ${distSBBR.toFixed(1)} NM.`
+            : `Desvio drástico do plano para ${origDest} (proa ${Math.round(track)}° divergindo ${brgToPlannedDest != null ? Math.round(angleDiff(track, brgToPlannedDest)) + "°" : "da rota"}) em aproximação terminal para SBBR (${distSBBR.toFixed(1)} NM, ${formatAlt(alt)}).`;
+        }
+
+        // Mantém estado de desvio confirmado caso já tenha sido detectado nesta sessão
+        if (detectedType === "NORMAL" && (state.statusType === "DIVERT_FROM_SBBR" || state.statusType === "DIVERT_TO_SBBR")) {
+          if (state.statusType === "DIVERT_FROM_SBBR" && movedOutAfterSBBR && state.alternateTarget) {
+            detectedType = state.statusType;
+            alternateTarget = state.alternateTarget;
+            reason = state.reason;
+          } else if (state.statusType === "DIVERT_TO_SBBR" && (state.wasLowNearSBGO || abandonedPlannedRoute) && angleDiff(track, brgToSBBR) <= 22 && distSBBR <= 95) {
+            detectedType = state.statusType;
+            alternateTarget = "SBBR";
+            reason = state.reason;
+          }
+        }
+
+        state.statusType = detectedType;
+        state.alternateTarget = alternateTarget;
+        state.reason = reason;
+
+        // Dispara novo alerta se mudou para estado crítico ainda não emitido
+        if (detectedType !== "NORMAL") {
+          const emitKey = `${hex}:${detectedType}:${alternateTarget || ""}`;
+          if (!this.emittedKeys.has(emitKey)) {
+            this.emittedKeys.add(emitKey);
+            const alertObj = this._createAlertObj(ac, state, route, distSBBR, alt, gs, track, vrate, now);
+            this.activeAlerts.unshift(alertObj);
+            if (this.activeAlerts.length > 60) this.activeAlerts.pop();
+            if (onNewAlert) onNewAlert(alertObj);
+          }
+        }
+
+        processedFlights.push(this._buildFlightDTO(ac, state, route, distSBBR, alt, gs, track, vrate));
+      }
+
+      // Ordena voos: alertas mais críticos no topo, depois mais próximos de SBBR
+      processedFlights.sort((a, b) => {
+        const pa = ALERT_META[a.statusType]?.priority || 0;
+        const pb = ALERT_META[b.statusType]?.priority || 0;
+        if (pb !== pa) return pb - pa;
+        return a.distSBBR - b.distSBBR;
+      });
+
+      return processedFlights;
+    }
+
+    _createAlertObj(ac, state, route, distSBBR, alt, gs, track, vrate, ts) {
+      const origin = route?.origin && route.origin !== "---" ? route.origin : "---";
+      const origDest = route?.destination && route.destination !== "---" ? route.destination : (state.statusType === "DIVERT_TO_SBBR" ? "SBGO" : "SBBR");
+      const altApt = state.alternateTarget;
+
+      let summary = state.reason;
+      let speechText = "";
+      if (state.statusType === "DIVERT_FROM_SBBR") {
+        const city = ALTERNATES[altApt]?.city || altApt;
+        summary = `${state.callsign} desviando de Brasília (SBBR) para ${altApt} (${city})`;
+        speechText = `Alerta de voo alternando: ${state.callsign} desviando de Brasília para ${city}`;
+      } else if (state.statusType === "DIVERT_TO_SBBR") {
+        summary = `${state.callsign} (destino ${origDest}) alternando para Brasília (SBBR)`;
+        speechText = `Alerta de voo alternando: ${state.callsign}, que ia para ${origDest}, desviando para Brasília`;
+      } else if (state.statusType === "GO_AROUND_SBBR") {
+        summary = `${state.callsign} arremeteu na aproximação de SBBR (+${Math.round(vrate)} fpm)`;
+        speechText = `Alerta de arremetida em Brasília: ${state.callsign}`;
+      } else if (state.statusType === "HOLDING_SBBR") {
+        summary = `${state.callsign} em órbita de espera na TMA Brasília (${distSBBR.toFixed(0)} NM)`;
+        speechText = `Atenção: ${state.callsign} entrou em órbita de espera em Brasília`;
+      }
+
+      return {
+        id: `${state.hex}-${state.statusType}-${ts}`,
+        ts,
+        hex: state.hex,
+        callsign: state.callsign,
+        airline: getAirlineName(state.callsign),
+        registration: ac.r || "---",
+        aircraftType: ac.t || "---",
+        type: state.statusType,
+        origin,
+        originalDest: origDest,
+        alternateDest: altApt,
+        distSBBR,
+        alt,
+        gs,
+        track,
+        vrate,
+        reason: state.reason,
+        summary,
+        speechText
+      };
+    }
+
+    _buildFlightDTO(ac, state, route, distSBBR, alt, gs, track, vrate) {
+      return {
+        hex: state.hex,
+        callsign: state.callsign,
+        airline: getAirlineName(state.callsign),
+        registration: ac.r || "---",
+        aircraftType: ac.t || "---",
+        lat: ac.lat,
+        lon: ac.lon,
+        alt,
+        isGround: ac.alt_baro === "ground",
+        gs,
+        track,
+        vrate,
+        squawk: ac.squawk || "---",
+        distSBBR,
+        origin: route?.origin || "---",
+        destination: route?.destination || "---",
+        statusType: state.statusType,
+        alternateTarget: state.alternateTarget,
+        reason: state.reason,
+        history: state.history
+      };
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. Simulador Integrado de Cenários Reais (Tempestade CB em SBBR)
+  // ---------------------------------------------------------------------------
+  class SimulationEngine {
+    constructor() {
+      this.active = false;
+      this.tickCount = 0;
+      this.fleet = [];
+    }
+
+    start() {
+      this.active = true;
+      this.tickCount = 0;
+
+      // 7 aeronaves com trajetórias e históricos realistas na TMA Brasília e SBGO
+      this.fleet = [
+        {
+          // 1. TAM3510: Arremetida na pista 11L de SBBR
+          hex: "e48b10",
+          flight: "TAM3510",
+          r: "PR-MYT",
+          t: "A320",
+          origin: "SBGR",
+          destination: "SBBR",
+          lat: -15.864,
+          lon: -47.995,
+          alt: 5100,
+          gs: 145,
+          track: 88,
+          baro_rate: -750,
+          role: "GO_AROUND",
+          squawk: "4121"
+        },
+        {
+          // 2. GLO1423: Alternando DE Brasília para Goiânia (SBGO)
+          hex: "e49023",
+          flight: "GLO1423",
+          r: "PR-GXI",
+          t: "B738",
+          origin: "SBRJ",
+          destination: "SBBR",
+          lat: -15.96,
+          lon: -48.05,
+          alt: 9800,
+          gs: 265,
+          track: 237,
+          baro_rate: 1650,
+          role: "DIVERT_SBGO",
+          squawk: "4204"
+        },
+        {
+          // 3. AZU4192: Alternando DE Brasília para Confins (SBCF)
+          hex: "e48419",
+          flight: "AZU4192",
+          r: "PR-YRC",
+          t: "A20N",
+          origin: "SBKP",
+          destination: "SBBR",
+          lat: -16.12,
+          lon: -47.62,
+          alt: 13200,
+          gs: 310,
+          track: 134,
+          baro_rate: 1400,
+          role: "DIVERT_SBCF",
+          squawk: "4312"
+        },
+        {
+          // 4. TAM3804: Em Órbita de Espera (Holding) norte TMA SBBR
+          hex: "e48380",
+          flight: "TAM3804",
+          r: "PR-TYF",
+          t: "A321",
+          origin: "SBSV",
+          destination: "SBBR",
+          lat: -15.52,
+          lon: -47.82,
+          alt: 12000,
+          gs: 225,
+          track: 90,
+          baro_rate: 0,
+          role: "HOLDING_N",
+          squawk: "4155"
+        },
+        {
+          // 5. GLO1910: Em Órbita de Espera (Holding) sul TMA SBBR
+          hex: "e49191",
+          flight: "GLO1910",
+          r: "PR-VBF",
+          t: "B38M",
+          origin: "SBSP",
+          destination: "SBBR",
+          lat: -16.24,
+          lon: -48.10,
+          alt: 14000,
+          gs: 230,
+          track: 270,
+          baro_rate: 0,
+          role: "HOLDING_S",
+          squawk: "4188"
+        },
+        {
+          // 6. AZU2841: Destino SBGO, teve aproximação frustrada em Goiânia e alterna PARA SBBR
+          hex: "e48284",
+          flight: "AZU2841",
+          r: "PR-AUJ",
+          t: "E195",
+          origin: "SBGR",
+          destination: "SBGO",
+          lat: -16.45,
+          lon: -48.88,
+          alt: 8400,
+          gs: 260,
+          track: 55,
+          baro_rate: 1350,
+          role: "DIVERT_TO_SBBR",
+          squawk: "4401"
+        },
+        {
+          // 7. FAB2580: Voo normal cruzando a região
+          hex: "e40080",
+          flight: "FAB2580",
+          r: "FAB2580",
+          t: "E135",
+          origin: "SBRF",
+          destination: "SBBR",
+          lat: -14.85,
+          lon: -46.85,
+          alt: 28000,
+          gs: 430,
+          track: 228,
+          baro_rate: -1100,
+          role: "NORMAL",
+          squawk: "2051"
+        }
+      ];
+    }
+
+    stop() {
+      this.active = false;
+      this.fleet = [];
+      this.tickCount = 0;
+    }
+
+    // Gera frames pré-aquecidos + evolução ao vivo a cada tick
+    generateInitialFrames() {
+      // Pré-popula 7 passos históricos para que o motor heurístico já tenha contexto inicial realista
+      const preFrames = [];
+      for (let step = 0; step < 7; step++) {
+        preFrames.push(this.step(step === 0));
+      }
+      return preFrames;
+    }
+
+    step(isFirst = false) {
+      this.tickCount += 1;
+      const t = this.tickCount;
+      const dtHours = isFirst ? 0.004 : 0.008; // ~28s de deslocamento simulado por tick visual fluido
+
+      for (const p of this.fleet) {
+        if (p.role === "GO_AROUND") {
+          if (t <= 3) {
+            p.track = 88;
+            p.gs = Math.max(135, 145 - (t - 1) * 5);
+            p.baro_rate = -750;
+            p.alt = Math.max(4300, p.alt - 320);
+          } else {
+            p.track = 88;
+            p.gs = Math.min(175, p.gs + 15);
+            p.baro_rate = 1950;
+            p.alt += 650;
+          }
+          const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
+          p.lat = nLat;
+          p.lon = nLon;
+        } else if (p.role === "DIVERT_SBGO") {
+          if (t <= 2) {
+            // Estava na TMA SBBR antes de apontar para Goiânia
+            p.lat = -15.89 - t * 0.02;
+            p.lon = -47.96 - t * 0.03;
+            p.alt = 7800 + t * 600;
+            p.track = 237;
+            p.baro_rate = 1500;
+          } else {
+            const brg = bearingDeg(p.lat, p.lon, ALTERNATES.SBGO.lat, ALTERNATES.SBGO.lon);
+            p.track = brg;
+            p.alt = Math.min(18000, p.alt + 480);
+            p.baro_rate = p.alt < 17500 ? 1400 : 0;
+            const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
+            p.lat = nLat;
+            p.lon = nLon;
+          }
+        } else if (p.role === "DIVERT_SBCF") {
+          if (t <= 2) {
+            p.lat = -15.95 - t * 0.03;
+            p.lon = -47.78 + t * 0.04;
+            p.alt = 10500 + t * 700;
+            p.track = 134;
+            p.baro_rate = 1600;
+          } else {
+            const brg = bearingDeg(p.lat, p.lon, ALTERNATES.SBCF.lat, ALTERNATES.SBCF.lon);
+            p.track = brg;
+            p.alt = Math.min(27000, p.alt + 520);
+            p.baro_rate = p.alt < 26500 ? 1500 : 0;
+            const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
+            p.lat = nLat;
+            p.lon = nLon;
+          }
+        } else if (p.role === "HOLDING_N") {
+          // Racetrack / órbita de espera girando 55° por amostra
+          p.track = (p.track + 58) % 360;
+          const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
+          p.lat = nLat;
+          p.lon = nLon;
+        } else if (p.role === "HOLDING_S") {
+          p.track = (p.track + 54) % 360;
+          const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
+          p.lat = nLat;
+          p.lon = nLon;
+        } else if (p.role === "DIVERT_TO_SBBR") {
+          if (t <= 2) {
+            // Baixa altitude perto de Goiânia (SBGO) antes de seguir para SBBR
+            p.lat = -16.58 + t * 0.05;
+            p.lon = -49.12 + t * 0.08;
+            p.alt = 6200 + t * 900;
+            p.track = 55;
+            p.baro_rate = 1600;
+          } else {
+            const brg = bearingDeg(p.lat, p.lon, SBBR.lat, SBBR.lon);
+            p.track = brg;
+            const dSBBR = haversineNM(p.lat, p.lon, SBBR.lat, SBBR.lon);
+            if (dSBBR > 45) {
+              p.alt = Math.min(17000, p.alt + 450);
+              p.baro_rate = 1200;
+            } else {
+              p.alt = Math.max(5500, p.alt - 450);
+              p.baro_rate = -1100;
+            }
+            const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
+            p.lat = nLat;
+            p.lon = nLon;
+          }
+        } else {
+          const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
+          p.lat = nLat;
+          p.lon = nLon;
+          p.alt = Math.max(12000, p.alt - 250);
+        }
+      }
+
+      return this.fleet.map((p) => ({ ...p, alt_baro: p.alt }));
+    }
+
+    getSimulatedMetars() {
+      return [
+        {
+          icaoId: "SBBR",
+          rawOb: "SBBR 170050Z 11018G31KT 1800 +TSRA BKN012 FEW025CB 20/19 Q1014 RETS WS ALL RWY",
+          wdir: 110,
+          wspd: 18,
+          wgst: 31,
+          visib: 1.1,
+          wxString: "+TSRA CB"
+        },
+        {
+          icaoId: "SBGO",
+          rawOb: "SBGO 170050Z 09008KT 9999 SCT035 24/17 Q1015",
+          wdir: 90,
+          wspd: 8,
+          visib: 10,
+          wxString: ""
+        },
+        {
+          icaoId: "SBCF",
+          rawOb: "SBCF 170050Z 12007KT 9999 FEW040 22/15 Q1017",
+          wdir: 120,
+          wspd: 7,
+          visib: 10,
+          wxString: ""
+        },
+        {
+          icaoId: "SBUL",
+          rawOb: "SBUL 170050Z 10010KT 9999 SCT045 23/16 Q1016",
+          wdir: 100,
+          wspd: 10,
+          visib: 10,
+          wxString: ""
+        },
+        {
+          icaoId: "SBPJ",
+          rawOb: "SBPJ 170050Z 07006KT CAVOK 27/19 Q1013",
+          wdir: 70,
+          wspd: 6,
+          visib: 10,
+          wxString: ""
+        }
+      ];
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. Camada de Mapa Radar (Leaflet + Fallback Canvas HTML5 Autônomo)
+  // ---------------------------------------------------------------------------
+  const MAP_LAYERS = {
+    satellite: {
+      label: "Mapa: FR24 Satélite",
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      overlayUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+      options: { maxZoom: 18 }
+    },
+    topo: {
+      label: "Mapa: FR24 Relevo",
+      url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+      options: { maxZoom: 17, subdomains: "abc" }
+    },
+    voyager: {
+      label: "Mapa: FR24 Claro",
+      url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+      options: { maxZoom: 18, subdomains: "abcd" }
+    },
+    dark: {
+      label: "Mapa: ATC Escuro",
+      url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+      options: { maxZoom: 18, subdomains: "abcd" }
+    }
+  };
+
+  const IATA_BY_ICAO = {
+    SBBR: "BSB",
+    SBGO: "GYN",
+    SBCF: "CNF",
+    SBUL: "UDI",
+    SBPJ: "PMW"
+  };
+
+  function getAltitudeColor(altFt) {
+    if (altFt == null || altFt <= 5500) return "#eab308";
+    if (altFt <= 14000) return "#22c55e";
+    if (altFt <= 26000) return "#06b6d4";
+    return "#a855f7";
+  }
+
+  function getAircraftCategory(acType) {
+    const t = String(acType || "").toUpperCase();
+    if (/^(B77|B78|B74|B76|A33|A35|A38|MD11)/.test(t)) return "widebody";
+    if (/^(AT4|AT7|ATR|C208|C172|C182|PA|BE|PC12|AT6|E110|SF34|DH8|Q400|C402|SR22)/.test(t)) return "prop";
+    return "jet";
+  }
+
+  function getAircraftSvgByType(acType, fillColor, rot, isSelected, isAlert) {
+    const cat = getAircraftCategory(acType);
+    const size = isSelected ? 28 : isAlert ? 25 : 21;
+    const stroke = isSelected ? "#ffffff" : "#0f172a";
+    const strokeW = isSelected ? "1.35" : "1.1";
+
+    let pathD = "M12 2c-.8 0-1.3.9-1.3 2.1v4.4L3.2 13v2l7.5-2.2v4.6l-2.3 1.7v1.5L12 19.6l3.6 1v-1.5l-2.3-1.7v-4.6L20.8 15v-2l-7.5-4.5V4.1C13.3 2.9 12.8 2 12 2z";
+    if (cat === "widebody") {
+      pathD = "M12 1.6c-.95 0-1.55 1.05-1.55 2.4v4.2L2.2 13.4v2.1l8.25-2.1v4.8L7.6 20.1v1.6L12 20.6l4.4 1.1v-1.6l-2.85-1.9v-4.8l8.25 2.1v-2.1l-8.25-5.2V4c0-1.35-.6-2.4-1.55-2.4z";
+    } else if (cat === "prop") {
+      pathD = "M12 2.4c-.6 0-1 .7-1 1.7v4.7L3.5 11.2v1.6l7.5-.7v5.2l-2.2 1.4v1.3l3.2-.8 3.2.8v-1.3L13 17.3v-5.2l7.5.7v-1.6L13 8.8V4.1c0-1-.4-1.7-1-1.7z";
+    }
+
+    return `
+      <svg viewBox="0 0 24 24" width="${size}" height="${size}" style="transform:rotate(${rot}deg);color:${fillColor};filter:drop-shadow(0 2px 3px rgba(0,0,0,0.85))">
+        <path fill="currentColor" stroke="${stroke}" stroke-width="${strokeW}" stroke-linejoin="round" d="${pathD}"/>
+      </svg>
+    `;
+  }
+
+  class RadarMapController {
+    constructor(onSelectFlight) {
+      this.onSelectFlight = onSelectFlight;
+      this.useCanvas = false;
+      this.map = null;
+      this.baseLayer = null;
+      this.overlayLayer = null;
+      this.layerOrder = ["satellite", "topo", "voyager", "dark"];
+      this.currentLayerIdx = 0;
+      this.ringsVisible = true;
+      this.ringsLayer = null;
+      this.aircraftLayer = null;
+      this.trailsLayer = null;
+      this.markersByHex = new Map();
+      this.latestFlights = [];
+      this.selectedHex = null;
+      this.canvas = document.getElementById("fallbackRadarCanvas");
+      this.mapEl = document.getElementById("map");
+      this.canvasZoomNM = 115;
+
+      this.init();
+    }
+
+    init() {
+      if (typeof L !== "undefined" && this.mapEl) {
+        try {
+          this.map = L.map("map", {
+            center: [SBBR.lat, SBBR.lon],
+            zoom: 8,
+            zoomControl: true,
+            attributionControl: false
+          });
+
+          this.setBaseLayer(this.layerOrder[this.currentLayerIdx]);
+
+          this.ringsLayer = L.layerGroup().addTo(this.map);
+          this.trailsLayer = L.layerGroup().addTo(this.map);
+          this.aircraftLayer = L.layerGroup().addTo(this.map);
+
+          this._drawStaticLeafletOverlays();
+          return;
+        } catch (_err) {
+          // Segue para fallback Canvas
+        }
+      }
+
+      // Fallback automático para Canvas HTML5
+      this.useCanvas = true;
+      if (this.mapEl) this.mapEl.classList.add("hidden");
+      if (this.canvas) {
+        this.canvas.classList.remove("hidden");
+        this._setupCanvasInteraction();
+        this.renderCanvas();
+      }
+    }
+
+    setBaseLayer(key) {
+      const cfg = MAP_LAYERS[key] || MAP_LAYERS.satellite;
+      if (!this.map || this.useCanvas) return cfg.label;
+      if (this.overlayLayer) {
+        this.map.removeLayer(this.overlayLayer);
+        this.overlayLayer = null;
+      }
+      if (this.baseLayer) {
+        this.map.removeLayer(this.baseLayer);
+      }
+
+      this.baseLayer = L.tileLayer(cfg.url, cfg.options);
+      this.baseLayer.addTo(this.map);
+
+      if (cfg.overlayUrl) {
+        this.overlayLayer = L.tileLayer(cfg.overlayUrl, { maxZoom: 18, opacity: 0.92 });
+        this.overlayLayer.addTo(this.map);
+        if (this.overlayLayer.bringToBack) this.overlayLayer.bringToBack();
+      }
+      if (this.baseLayer.bringToBack) {
+        this.baseLayer.bringToBack();
+      }
+      return cfg.label;
+    }
+
+    cycleBaseLayer() {
+      this.currentLayerIdx = (this.currentLayerIdx + 1) % this.layerOrder.length;
+      const key = this.layerOrder[this.currentLayerIdx];
+      return this.setBaseLayer(key);
+    }
+
+    _drawStaticLeafletOverlays() {
+      if (!this.map || !this.ringsLayer) return;
+      this.ringsLayer.clearLayers();
+
+      // Anéis de 30 NM (TMA), 87 NM (Goiânia) e 180 NM (Uberlândia)
+      const NM_TO_METERS = 1852;
+      if (this.ringsVisible) {
+        [
+          { nm: 30, label: "30 NM (TMA)", color: "#38bdf8", dash: "4 6", op: 0.55 },
+          { nm: 87, label: "87 NM (SBGO)", color: "#7dd3fc", dash: "6 8", op: 0.35 },
+          { nm: 180, label: "180 NM (SBUL)", color: "#94a3b8", dash: "4 10", op: 0.25 }
+        ].forEach((r) => {
+          L.circle([SBBR.lat, SBBR.lon], {
+            radius: r.nm * NM_TO_METERS,
+            color: r.color,
+            weight: 1.2,
+            opacity: r.op,
+            dashArray: r.dash,
+            fill: false,
+            interactive: false
+          }).addTo(this.ringsLayer);
+
+          const [tLat, tLon] = projectPoint(SBBR.lat, SBBR.lon, 0, r.nm);
+          L.marker([tLat, tLon], {
+            interactive: false,
+            icon: L.divIcon({
+              className: "ring-label-icon",
+              html: `<div style="font-family:monospace;font-size:10px;color:#e2e8f0;text-shadow:0 1px 3px #000;white-space:nowrap;transform:translate(-50%,-50%)">${r.label}</div>`
+            })
+          }).addTo(this.ringsLayer);
+        });
+      }
+
+      // Pistas 11L/29R e 11R/29L de SBBR e Cones de Aproximação de 10 NM
+      SBBR.runways.forEach((rwy) => {
+        L.polyline([[rwy.lat1, rwy.lon1], [rwy.lat2, rwy.lon2]], {
+          color: "#fbbf24",
+          weight: 4,
+          opacity: 0.95
+        }).addTo(this.ringsLayer);
+
+        const c11Left = projectPoint(rwy.lat1, rwy.lon1, 268 - 7, 10);
+        const c11Right = projectPoint(rwy.lat1, rwy.lon1, 268 + 7, 10);
+        L.polygon([[rwy.lat1, rwy.lon1], c11Left, c11Right], {
+          color: "#38bdf8",
+          weight: 1,
+          opacity: 0.4,
+          fillColor: "#38bdf8",
+          fillOpacity: 0.08,
+          interactive: false
+        }).addTo(this.ringsLayer);
+
+        const c29Left = projectPoint(rwy.lat2, rwy.lon2, 88 - 7, 10);
+        const c29Right = projectPoint(rwy.lat2, rwy.lon2, 88 + 7, 10);
+        L.polygon([[rwy.lat2, rwy.lon2], c29Left, c29Right], {
+          color: "#38bdf8",
+          weight: 1,
+          opacity: 0.4,
+          fillColor: "#38bdf8",
+          fillOpacity: 0.08,
+          interactive: false
+        }).addTo(this.ringsLayer);
+      });
+
+      // Pins azuis estilo FR24 para SBBR e Alternados
+      const allApts = [SBBR, ...Object.values(ALTERNATES)];
+      allApts.forEach((apt) => {
+        const isMain = apt.icao === "SBBR";
+        const iata = IATA_BY_ICAO[apt.icao] || apt.icao;
+        const label = isMain ? `${iata} (${apt.icao})` : iata;
+        L.marker([apt.lat, apt.lon], {
+          icon: L.divIcon({
+            className: "airport-marker-wrap",
+            html: `<div class="fr24-airport-pin ${isMain ? "main" : ""}">${label}</div>`,
+            iconAnchor: [24, 10]
+          })
+        })
+          .bindTooltip(`${apt.icao} — ${apt.name}`)
+          .addTo(this.ringsLayer);
+      });
+    }
+
+    toggleRings() {
+      this.ringsVisible = !this.ringsVisible;
+      if (!this.useCanvas) {
+        this._drawStaticLeafletOverlays();
+      } else {
+        this.renderCanvas();
+      }
+      return this.ringsVisible;
+    }
+
+    centerOn(lat = SBBR.lat, lon = SBBR.lon, zoom = 8) {
+      if (!this.useCanvas && this.map) {
+        this.map.setView([lat, lon], zoom, { animate: true });
+      } else {
+        this.renderCanvas();
+      }
+    }
+
+    focusFlight(flight) {
+      if (!flight) return;
+      this.selectedHex = flight.hex;
+      if (!this.useCanvas && this.map) {
+        this.map.setView([flight.lat, flight.lon], Math.max(this.map.getZoom(), 9), { animate: true });
+        this.updateFlights(this.latestFlights);
+      } else {
+        this.renderCanvas();
+      }
+    }
+
+    updateFlights(flights) {
+      this.latestFlights = flights;
+      if (this.useCanvas) {
+        this.renderCanvas();
+        return;
+      }
+      if (!this.map || !this.aircraftLayer || !this.trailsLayer) return;
+
+      this.trailsLayer.clearLayers();
+      const seenHexes = new Set();
+
+      for (const fl of flights) {
+        seenHexes.add(fl.hex);
+        const meta = ALERT_META[fl.statusType] || ALERT_META.NORMAL;
+        const isAlert = fl.statusType !== "NORMAL";
+        const isSelected = fl.hex === this.selectedHex;
+        const color = isAlert ? meta.color : (isSelected ? "#ff7a00" : meta.color);
+        const rot = fl.track != null ? fl.track : 0;
+
+        // Trilha histórica colorida por altitude (estilo FR24) para selecionado ou em alerta
+        if (fl.history && fl.history.length >= 2) {
+          if (isSelected || isAlert) {
+            for (let i = 1; i < fl.history.length; i++) {
+              const pPrev = fl.history[i - 1];
+              const pCurr = fl.history[i];
+              L.polyline([[pPrev.lat, pPrev.lon], [pCurr.lat, pCurr.lon]], {
+                color: getAltitudeColor(pCurr.alt),
+                weight: isSelected ? 3.2 : 2.6,
+                opacity: 0.92,
+                interactive: false
+              }).addTo(this.trailsLayer);
+            }
+          } else {
+            const pts = fl.history.map((h) => [h.lat, h.lon]);
+            L.polyline(pts, {
+              color: "#fbbf24",
+              weight: 1.2,
+              opacity: 0.4,
+              interactive: false
+            }).addTo(this.trailsLayer);
+          }
+        }
+
+        // Vetor tracejado até aeroporto alternado ou destino selecionado
+        const destCode = fl.alternateTarget || (isSelected ? fl.destination : null);
+        if (destCode && AIRPORTS_LOOKUP[destCode]) {
+          const targetApt = AIRPORTS_LOOKUP[destCode];
+          L.polyline([[fl.lat, fl.lon], [targetApt.lat, targetApt.lon]], {
+            color: fl.alternateTarget ? meta.color : "#fbbf24",
+            weight: fl.alternateTarget ? 2.2 : 1.6,
+            opacity: 0.85,
+            dashArray: "6 8",
+            interactive: false
+          }).addTo(this.trailsLayer);
+        }
+
+        const svgPlane = getAircraftSvgByType(fl.aircraftType, color, rot, isSelected, isAlert);
+        const flText = fl.isGround ? "GND" : `FL${String(Math.round(fl.alt / 100)).padStart(3, "0")}`;
+        const labelText = isSelected
+          ? `${fl.callsign} • ${flText} • ${Math.round(fl.gs)}kt`
+          : fl.callsign;
+
+        const html = `
+          <div class="fr24-plane-marker" style="color:${color}">
+            ${isAlert ? '<span class="aircraft-pulse-ring"></span>' : ""}
+            ${svgPlane}
+            <span class="aircraft-label ${isSelected ? "selected" : ""}" style="${isAlert && !isSelected ? `border-color:${color}` : ""}">${labelText}</span>
+          </div>
+        `;
+
+        const icon = L.divIcon({
+          className: "aircraft-marker-wrap",
+          html,
+          iconSize: [0, 0]
+        });
+
+        const zOff = isSelected ? 800 : isAlert ? 500 : 0;
+        let marker = this.markersByHex.get(fl.hex);
+        if (!marker) {
+          marker = L.marker([fl.lat, fl.lon], { icon, zIndexOffset: zOff });
+          marker.on("click", () => {
+            this.selectedHex = fl.hex;
+            this.onSelectFlight(fl);
+            this.updateFlights(this.latestFlights);
+          });
+          marker.addTo(this.aircraftLayer);
+          this.markersByHex.set(fl.hex, marker);
+        } else {
+          marker.setLatLng([fl.lat, fl.lon]);
+          marker.setIcon(icon);
+          marker.setZIndexOffset(zOff);
+          marker.off("click");
+          marker.on("click", () => {
+            this.selectedHex = fl.hex;
+            this.onSelectFlight(fl);
+            this.updateFlights(this.latestFlights);
+          });
+        }
+      }
+
+      // Remove aeronaves que saíram do raio
+      for (const [hex, marker] of this.markersByHex.entries()) {
+        if (!seenHexes.has(hex)) {
+          this.aircraftLayer.removeLayer(marker);
+          this.markersByHex.delete(hex);
+        }
+      }
+    }
+
+    // --- Fallback Canvas Radar Renderer ---
+    _setupCanvasInteraction() {
+      window.addEventListener("resize", () => this.renderCanvas());
+      this.canvas.addEventListener("click", (ev) => {
+        const rect = this.canvas.getBoundingClientRect();
+        const x = ev.clientX - rect.left;
+        const y = ev.clientY - rect.top;
+        let closest = null;
+        let minD = 22;
+        for (const fl of this.latestFlights) {
+          const pt = this._latLonToCanvas(fl.lat, fl.lon, rect.width, rect.height);
+          const d = Math.hypot(pt.x - x, pt.y - y);
+          if (d < minD) {
+            minD = d;
+            closest = fl;
+          }
+        }
+        if (closest) {
+          this.selectedHex = closest.hex;
+          this.onSelectFlight(closest);
+          this.renderCanvas();
+        }
+      });
+    }
+
+    _latLonToCanvas(lat, lon, w, h) {
+      const scalePxPerNM = Math.min(w, h) / (this.canvasZoomNM * 2.15);
+      const dLatNM = (lat - SBBR.lat) * 60;
+      const dLonNM = (lon - SBBR.lon) * 60 * Math.cos(SBBR.lat * DEG2RAD);
+      return {
+        x: w / 2 + dLonNM * scalePxPerNM,
+        y: h / 2 - dLatNM * scalePxPerNM,
+        scale: scalePxPerNM
+      };
+    }
+
+    renderCanvas() {
+      if (!this.canvas || !this.useCanvas) return;
+      const parent = this.canvas.parentElement;
+      const w = parent ? parent.clientWidth : 800;
+      const h = parent ? parent.clientHeight : 540;
+      const dpr = window.devicePixelRatio || 1;
+      this.canvas.width = w * dpr;
+      this.canvas.height = h * dpr;
+      this.canvas.style.width = `${w}px`;
+      this.canvas.style.height = `${h}px`;
+
+      const ctx = this.canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      // Fundo radar escuro
+      const grad = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, Math.max(w, h) * 0.7);
+      grad.addColorStop(0, "#0b192c");
+      grad.addColorStop(1, "#060a12");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      const center = this._latLonToCanvas(SBBR.lat, SBBR.lon, w, h);
+      const pxPerNM = center.scale;
+
+      // Anéis de alcance
+      if (this.ringsVisible) {
+        [
+          { nm: 30, label: "30 NM TMA", color: "rgba(6, 182, 212, 0.45)" },
+          { nm: 87, label: "87 NM SBGO", color: "rgba(56, 189, 248, 0.28)" },
+          { nm: 180, label: "180 NM SBUL", color: "rgba(148, 163, 184, 0.2)" }
+        ].forEach((r) => {
+          ctx.save();
+          ctx.beginPath();
+          ctx.setLineDash([5, 6]);
+          ctx.strokeStyle = r.color;
+          ctx.lineWidth = 1.2;
+          ctx.arc(center.x, center.y, r.nm * pxPerNM, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = "10px monospace";
+          ctx.fillText(r.label, center.x + 6, center.y - r.nm * pxPerNM + 12);
+          ctx.restore();
+        });
+      }
+
+      // Pistas e cones de aproximação de SBBR
+      SBBR.runways.forEach((rwy) => {
+        const p1 = this._latLonToCanvas(rwy.lat1, rwy.lon1, w, h);
+        const p2 = this._latLonToCanvas(rwy.lat2, rwy.lon2, w, h);
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+
+        // Cones 10 NM
+        const c11L = this._latLonToCanvas(...projectPoint(rwy.lat1, rwy.lon1, 261, 10), w, h);
+        const c11R = this._latLonToCanvas(...projectPoint(rwy.lat1, rwy.lon1, 275, 10), w, h);
+        ctx.fillStyle = "rgba(6, 182, 212, 0.12)";
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(c11L.x, c11L.y);
+        ctx.lineTo(c11R.x, c11R.y);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Aeroportos
+      [SBBR, ...Object.values(ALTERNATES)].forEach((apt) => {
+        const pt = this._latLonToCanvas(apt.lat, apt.lon, w, h);
+        ctx.fillStyle = apt.icao === "SBBR" ? "#06b6d4" : "#94a3b8";
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "bold 11px monospace";
+        ctx.fillText(apt.icao, pt.x + 7, pt.y + 4);
+      });
+
+      // Aeronaves, trilhas e vetores
+      for (const fl of this.latestFlights) {
+        const meta = ALERT_META[fl.statusType] || ALERT_META.NORMAL;
+        const color = meta.color;
+        const pt = this._latLonToCanvas(fl.lat, fl.lon, w, h);
+
+        if (fl.history && fl.history.length >= 2) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = fl.statusType !== "NORMAL" ? 2 : 1;
+          ctx.beginPath();
+          fl.history.forEach((hPt, idx) => {
+            const cPt = this._latLonToCanvas(hPt.lat, hPt.lon, w, h);
+            if (idx === 0) ctx.moveTo(cPt.x, cPt.y);
+            else ctx.lineTo(cPt.x, cPt.y);
+          });
+          ctx.stroke();
+        }
+
+        if (fl.alternateTarget && AIRPORTS_LOOKUP[fl.alternateTarget]) {
+          const tgt = AIRPORTS_LOOKUP[fl.alternateTarget];
+          const tPt = this._latLonToCanvas(tgt.lat, tgt.lon, w, h);
+          ctx.save();
+          ctx.setLineDash([5, 6]);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(pt.x, pt.y);
+          ctx.lineTo(tPt.x, tPt.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Ícone da aeronave
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(((fl.track || 0) * Math.PI) / 180);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.lineTo(5, 6);
+        ctx.lineTo(0, 3);
+        ctx.lineTo(-5, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        if (fl.statusType !== "NORMAL") {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 13, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 10px monospace";
+        ctx.fillText(fl.callsign, pt.x + 10, pt.y + 3);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. Controlador de Rádio VHF Real (Voz Humana Piloto/Controlador) em 2º Plano
+  // ---------------------------------------------------------------------------
+  const REAL_ATC_CHANNELS = {
+    BSB_1285: {
+      freq: "128.500",
+      label: "Centro Brasília (128.500 MHz) • Receptor VHF Real",
+      directUrl: "https://ssl1.transmissaodigital.com:20111/CENTROBRASILIA128.5RCB",
+      proxyUrl: "/api/atc-stream?station=BSB_1285"
+    },
+    BSB_1340: {
+      freq: "134.000",
+      label: "Brasília Setor (134.000 MHz) • Receptor VHF Real",
+      directUrl: "https://ssl1.transmissaodigital.com:20107/134.0RCB",
+      proxyUrl: "/api/atc-stream?station=BSB_1340"
+    },
+    SP_1349: {
+      freq: "134.900",
+      label: "Aproximação SP Setor 1 (134.900 MHz) • Receptor VHF Real",
+      directUrl: "https://ssl1.transmissaodigital.com:20106/APPSETOR1134.9RCB",
+      proxyUrl: "/api/atc-stream?station=SP_1349"
+    },
+    SP_12905: {
+      freq: "129.050",
+      label: "Controle SP (129.050 MHz) • Receptor VHF Real",
+      directUrl: "https://ssl1.transmissaodigital.com:20111/CONTROLESP129.05RCB",
+      proxyUrl: "/api/atc-stream?station=SP_12905"
+    },
+    SP_12045: {
+      freq: "120.450",
+      label: "Controle SP (120.450 MHz) • Receptor VHF Real",
+      directUrl: "https://ssl1.transmissaodigital.com:20103/CONTROLESP120.45RCB",
+      proxyUrl: "/api/atc-stream?station=SP_12045"
+    },
+    SP_13385: {
+      freq: "133.850",
+      label: "Aproximação SP Setor 2 (133.850 MHz) • Receptor VHF Real",
+      directUrl: "https://ssl1.transmissaodigital.com:20106/APP133.85RCB",
+      proxyUrl: "/api/atc-stream?station=SP_13385"
+    },
+    CWB_1351: {
+      freq: "135.100",
+      label: "Centro Curitiba (135.100 MHz) • Receptor VHF Real",
+      directUrl: "https://ssl1.transmissaodigital.com:20016/rv135.1aeroescuta",
+      proxyUrl: "/api/atc-stream?station=CWB_1351"
+    },
+    VCP_13625: {
+      freq: "136.250",
+      label: "Campinas Viracopos Pátio (136.250 MHz) • Receptor VHF Real",
+      directUrl: "https://ssl1.transmissaodigital.com:20108/PATIOAZULCAMPINAS136.25RCB",
+      proxyUrl: "/api/atc-stream?station=VCP_13625"
+    }
+  };
+
+  class AtcRadioController {
+    constructor(getDispatcher) {
+      this.getDispatcher = getDispatcher;
+      this.isPlaying = false;
+      this.channel = "BSB_1285";
+      this.freqDisplay = REAL_ATC_CHANNELS.BSB_1285.freq;
+      this.stationLabel = REAL_ATC_CHANNELS.BSB_1285.label;
+      this.volume = 70;
+      this.isDucked = false;
+      this.duckTimer = null;
+      this.customUrl = "";
+      this.usingProxyFallback = false;
+      this.streamStateText = "Áudio real VHF em segundo plano desligado";
+      this.latestMetar = null;
+      this.latestFlights = [];
+      this.latestAlerts = [];
+      this.logs = [];
+
+      this.audioEl = document.getElementById("atcStreamAudio");
+      this.ytContainer = document.getElementById("atcYtContainer");
+      this.ytIframe = null;
+
+      this._bindControls();
+      this._bindAudioEvents();
+      this._syncUI();
+    }
+
+    _bindControls() {
+      const btnBg = document.getElementById("btnAtcBgToggle");
+      const btnMain = document.getElementById("btnAtcMainToggle");
+      const volSlider = document.getElementById("atcBgVolume");
+      const btnPlayUrl = document.getElementById("btnAtcPlayUrl");
+      const urlInput = document.getElementById("atcCustomUrl");
+      const btnClearLog = document.getElementById("btnClearAtcLog");
+
+      if (btnBg) btnBg.addEventListener("click", () => this.toggle());
+      if (btnMain) btnMain.addEventListener("click", () => this.toggle());
+
+      if (volSlider) {
+        volSlider.addEventListener("input", (e) => {
+          this.setVolume(Number(e.target.value));
+        });
+      }
+
+      document.querySelectorAll(".atc-channel-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const ch = btn.dataset.channel;
+          const preset = REAL_ATC_CHANNELS[ch];
+          const freq = preset ? preset.freq : (btn.dataset.freq || "STREAM");
+          const label = preset ? preset.label : "Stream Externo";
+          this.selectChannel(ch, freq, label);
+          if (ch !== "CUSTOM_STREAM" && !this.isPlaying) {
+            this.start();
+          }
+        });
+      });
+
+      if (btnPlayUrl && urlInput) {
+        btnPlayUrl.addEventListener("click", () => {
+          const rawUrl = urlInput.value.trim();
+          if (!rawUrl) return;
+          this.playCustomStream(rawUrl);
+        });
+      }
+
+      document.querySelectorAll(".freq-row").forEach((row) => {
+        row.addEventListener("click", () => {
+          const ch = row.dataset.channel || "BSB_1285";
+          const preset = REAL_ATC_CHANNELS[ch];
+          const freq = preset ? preset.freq : (row.dataset.freq || "128.500");
+          const label = preset ? preset.label : (row.dataset.label || "Frequência VHF");
+          this.selectChannel(ch, freq, label);
+          if (!this.isPlaying) {
+            this.start();
+          }
+        });
+      });
+
+      if (btnClearLog) {
+        btnClearLog.addEventListener("click", () => this.clearLogs());
+      }
+    }
+
+    _bindAudioEvents() {
+      if (!this.audioEl || typeof this.audioEl.addEventListener !== "function") return;
+
+      this.audioEl.addEventListener("playing", () => {
+        if (!this.isPlaying) return;
+        this.streamStateText = `Ouvindo voz real VHF (${this.freqDisplay} MHz)`;
+        this._appendLog(`${this.freqDisplay} MHz`, `Áudio VHF ao vivo conectado (${this.usingProxyFallback ? "via proxy local" : "stream direto"}).`);
+        this._syncUI();
+      });
+
+      this.audioEl.addEventListener("waiting", () => {
+        if (!this.isPlaying) return;
+        this.streamStateText = `Conectando ao receptor ${this.freqDisplay} MHz...`;
+        this._syncUI();
+      });
+
+      this.audioEl.addEventListener("error", () => {
+        if (!this.isPlaying) return;
+        const preset = REAL_ATC_CHANNELS[this.channel];
+        if (preset && !this.usingProxyFallback) {
+          this.usingProxyFallback = true;
+          this._appendLog(`${this.freqDisplay} MHz`, "Alternando conexão para o proxy local /api/atc-stream...");
+          this.audioEl.src = preset.proxyUrl;
+          this.audioEl.volume = this._effectiveFraction();
+          this.audioEl.play().catch(() => {});
+          return;
+        }
+        this.streamStateText = "Falha ao conectar no receptor VHF selecionado";
+        this._appendLog("ERRO", "Stream indisponível no momento. Tente outra frequência de Brasília ou São Paulo.");
+        this._syncUI();
+      });
+    }
+
+    selectChannel(channel, freq = null, label = null) {
+      const wasPlaying = this.isPlaying;
+      if (wasPlaying) {
+        this._stopTransmitters();
+      }
+
+      const preset = REAL_ATC_CHANNELS[channel];
+      this.channel = channel;
+      this.freqDisplay = freq || (preset ? preset.freq : "STREAM");
+      this.stationLabel = label || (preset ? preset.label : "Stream Externo");
+      this.usingProxyFallback = false;
+
+      document.querySelectorAll(".atc-channel-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.channel === channel);
+      });
+
+      if (wasPlaying) {
+        if (channel === "CUSTOM_STREAM" && !this.customUrl) {
+          const urlInput = document.getElementById("atcCustomUrl");
+          if (urlInput && urlInput.value.trim()) {
+            this.customUrl = urlInput.value.trim();
+          }
+        }
+        this._startTransmitters();
+      }
+      this._syncUI();
+    }
+
+    playCustomStream(url) {
+      this.customUrl = String(url || "").trim();
+      this.selectChannel("CUSTOM_STREAM", "STREAM", "Stream ao Vivo Externo");
+      this.start();
+    }
+
+    toggle() {
+      if (this.isPlaying) {
+        this.stop();
+      } else {
+        this.start();
+      }
+    }
+
+    start() {
+      if (this.channel === "CUSTOM_STREAM" && !this.customUrl) {
+        const urlInput = document.getElementById("atcCustomUrl");
+        if (urlInput && urlInput.value.trim()) {
+          this.customUrl = urlInput.value.trim();
+        } else {
+          this._appendLog("STREAM", "Cole um link de stream MP3/YouTube no campo acima ou escolha uma frequência real de Brasília.");
+          this.selectChannel("BSB_1285");
+        }
+      }
+
+      this.isPlaying = true;
+      this.usingProxyFallback = false;
+      this.streamStateText = `Conectando ao receptor ${this.freqDisplay} MHz...`;
+      this._startTransmitters();
+      this._registerMediaSession();
+      this._syncUI();
+    }
+
+    stop() {
+      this.isPlaying = false;
+      this.streamStateText = "Áudio real VHF em segundo plano desligado";
+      this._stopTransmitters();
+      this._syncUI();
+    }
+
+    setVolume(val) {
+      this.volume = Math.max(0, Math.min(100, Number(val) || 0));
+      this._applyEffectiveVolume();
+    }
+
+    duck(durationMs = 4800) {
+      if (!this.isPlaying) return;
+      this.isDucked = true;
+      this._applyEffectiveVolume();
+      if (this.duckTimer) clearTimeout(this.duckTimer);
+      this.duckTimer = setTimeout(() => {
+        this.isDucked = false;
+        this._applyEffectiveVolume();
+      }, durationMs);
+    }
+
+    _effectiveFraction() {
+      const base = this.volume / 100;
+      return this.isDucked ? base * 0.18 : base;
+    }
+
+    _applyEffectiveVolume() {
+      const eff = this._effectiveFraction();
+      if (this.audioEl) {
+        this.audioEl.volume = eff;
+      }
+      if (this.ytIframe && this.ytIframe.contentWindow) {
+        try {
+          this.ytIframe.contentWindow.postMessage(
+            JSON.stringify({ event: "command", func: "setVolume", args: [Math.round(eff * 100)] }),
+            "*"
+          );
+        } catch (_e) {
+          // Ignora caso sandbox restrinja postMessage
+        }
+      }
+    }
+
+    _extractYoutubeId(url) {
+      const m = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+      return m ? m[1] : null;
+    }
+
+    _startTransmitters() {
+      this._stopTransmitters();
+
+      if (this.channel === "CUSTOM_STREAM" && this.customUrl) {
+        const ytId = this._extractYoutubeId(this.customUrl);
+        if (ytId && this.ytContainer) {
+          const iframe = document.createElement("iframe");
+          iframe.width = "200";
+          iframe.height = "120";
+          iframe.allow = "autoplay; encrypted-media";
+          iframe.src = `https://www.youtube.com/embed/${ytId}?autoplay=1&enablejsapi=1`;
+          this.ytContainer.innerHTML = "";
+          this.ytContainer.appendChild(iframe);
+          this.ytIframe = iframe;
+          this.streamStateText = `YouTube Live (${ytId}) em 2º plano`;
+          this._appendLog("YOUTUBE", `Sintonizado em live do YouTube (${ytId}) em segundo plano.`);
+          return;
+        }
+
+        if (this.audioEl) {
+          this.audioEl.src = this.customUrl;
+          this.audioEl.volume = this._effectiveFraction();
+          this.audioEl.play().then(() => {
+            this.streamStateText = "Reproduzindo stream externo em 2º plano";
+            this._appendLog("STREAM", `Conectado ao stream externo: ${this.customUrl}`);
+            this._syncUI();
+          }).catch(() => {
+            this._appendLog("STREAM", "Não foi possível reproduzir o stream diretamente. Tente outro link MP3 ou YouTube Live.");
+          });
+          return;
+        }
+      }
+
+      const preset = REAL_ATC_CHANNELS[this.channel] || REAL_ATC_CHANNELS.BSB_1285;
+      if (this.audioEl) {
+        this.audioEl.src = preset.directUrl;
+        this.audioEl.volume = this._effectiveFraction();
+        this._appendLog(`${preset.freq} MHz`, `Conectando ao receptor VHF real: ${preset.label}...`);
+        const playPromise = this.audioEl.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+          playPromise.catch(() => {
+            if (!this.usingProxyFallback && this.isPlaying) {
+              this.usingProxyFallback = true;
+              this.audioEl.src = preset.proxyUrl;
+              this.audioEl.play().catch(() => {});
+            }
+          });
+        }
+      }
+    }
+
+    _stopTransmitters() {
+      if (this.audioEl) {
+        try {
+          this.audioEl.pause();
+          this.audioEl.removeAttribute("src");
+          if (typeof this.audioEl.load === "function") {
+            this.audioEl.load();
+          }
+        } catch (_e) {
+          // Ignora em ambiente headless
+        }
+      }
+      if (this.ytContainer) {
+        this.ytContainer.innerHTML = "";
+      }
+      this.ytIframe = null;
+    }
+
+    updateMetar(sbbrData) {
+      this.latestMetar = sbbrData || null;
+    }
+
+    updateContext(flights, alerts) {
+      this.latestFlights = flights || [];
+      this.latestAlerts = alerts || [];
+    }
+
+    _appendLog(tag, text) {
+      this.logs.unshift({ ts: Date.now(), tag, text });
+      if (this.logs.length > 30) this.logs.pop();
+      this._renderLogs();
+    }
+
+    clearLogs() {
+      this.logs = [];
+      this._renderLogs();
+    }
+
+    _renderLogs() {
+      const box = document.getElementById("atcRadioLog");
+      if (!box) return;
+      if (!this.logs.length) {
+        box.innerHTML = `<div class="atc-log-empty">Clique em Ligar Escuta VHF Real para ouvir as comunicações ao vivo em Brasília. Nota: em rádio real, há silêncio nos intervalos entre chamadas.</div>`;
+        return;
+      }
+      box.innerHTML = "";
+      this.logs.forEach((item) => {
+        const div = document.createElement("div");
+        div.className = "atc-log-item";
+        div.innerHTML = `<time>[${formatTime(item.ts)}] ${item.tag}</time><span>${item.text}</span>`;
+        box.appendChild(div);
+      });
+    }
+
+    _registerMediaSession() {
+      if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: `${this.freqDisplay} MHz • ${this.stationLabel}`,
+          artist: "BSB Alternados Radar (VHF Real)",
+          album: "Escuta Aérea Brasil"
+        });
+        navigator.mediaSession.setActionHandler("play", () => this.start());
+        navigator.mediaSession.setActionHandler("pause", () => this.stop());
+      } catch (_e) {
+        // Ignora
+      }
+    }
+
+    _syncUI() {
+      const freqEl = document.getElementById("vhfFreqDisplay");
+      const descEl = document.getElementById("vhfStationDesc");
+      const squelchEl = document.getElementById("atcSquelchBadge");
+      const bgStation = document.getElementById("atcBgStation");
+      const bgStatus = document.getElementById("atcBgStatus");
+      const dot = document.getElementById("atcOnAirDot");
+      const badge = document.getElementById("atcBadge");
+      const btnBg = document.getElementById("btnAtcBgToggle");
+      const btnMain = document.getElementById("btnAtcMainToggle");
+
+      if (freqEl) freqEl.textContent = this.freqDisplay;
+      if (descEl) descEl.textContent = this.stationLabel;
+      if (squelchEl) {
+        squelchEl.textContent = this.isPlaying ? "ON AIR" : "STANDBY";
+        squelchEl.classList.toggle("onair", this.isPlaying);
+      }
+      if (bgStation) {
+        bgStation.textContent =
+          this.freqDisplay === "STREAM"
+            ? "Stream ao Vivo • 2º Plano"
+            : `${this.channel.split("_")[0]} • ${this.freqDisplay} MHz`;
+      }
+      if (bgStatus) {
+        bgStatus.textContent = this.streamStateText;
+      }
+      if (dot) dot.classList.toggle("live", this.isPlaying);
+      if (badge) {
+        badge.textContent = this.isPlaying ? "ON" : "OFF";
+        badge.className = this.isPlaying ? "tab-badge" : "tab-badge neutral";
+        if (this.isPlaying) {
+          badge.style.background = "rgba(34, 197, 94, 0.22)";
+          badge.style.color = "#4ade80";
+        } else {
+          badge.style.background = "";
+          badge.style.color = "";
+        }
+      }
+      if (btnBg) {
+        btnBg.textContent = this.isPlaying ? "⏸ Pausar" : "▶ Ouvir";
+        btnBg.classList.toggle("active", this.isPlaying);
+      }
+      if (btnMain) {
+        btnMain.textContent = this.isPlaying ? "⏹ Parar Escuta VHF Real" : "▶ Ligar Escuta VHF Real";
+        btnMain.classList.toggle("sim-active", this.isPlaying);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. Controlador Principal da Aplicação
+  // ---------------------------------------------------------------------------
+  class BSBAlternadosApp {
+    constructor() {
+      this.settings = {
+        enableDivertFrom: true,
+        enableDivertTo: true,
+        enableGoAround: true,
+        enableHolding: true,
+        soundEnabled: true,
+        ttsEnabled: true,
+        volume: 80,
+        goAroundAlt: 5800,
+        holdingAngle: 300,
+        pollIntervalSec: 8
+      };
+
+      this.flights = [];
+      this.flightFilter = "all";
+      this.airlineFilter = "all";
+      this.searchTerm = "";
+      this.selectedHex = null;
+      this.pollTimer = null;
+      this.simTimer = null;
+      this.lastMetarFetch = 0;
+
+      this.dispatcher = new AlertDispatcher(() => this.settings);
+      this.tracker = new FlightTrackerEngine(() => this.settings);
+      this.sim = new SimulationEngine();
+      this.radar = new RadarMapController((fl) => this.selectFlight(fl));
+      this.atcRadio = new AtcRadioController(() => this.dispatcher);
+
+      this._bindUI();
+      this._registerSW();
+      this.startLiveMode();
+    }
+
+    _registerSW() {
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/sw.js").catch(() => {});
+      }
+    }
+
+    _bindUI() {
+      // Botão Som & Voz
+      const btnAudio = document.getElementById("btnAudio");
+      btnAudio.addEventListener("click", () => {
+        this.dispatcher.testAlert();
+        btnAudio.classList.add("active");
+        document.getElementById("btnAudioLabel").textContent = "Som & Voz Ativos";
+      });
+
+      // Botão Notificações Push
+      const btnPush = document.getElementById("btnPush");
+      if (this.dispatcher.pushGranted) {
+        btnPush.classList.add("active");
+        document.getElementById("btnPushLabel").textContent = "Push Ativo";
+      }
+      btnPush.addEventListener("click", async () => {
+        const res = await this.dispatcher.requestPushPermission();
+        if (res === "granted") {
+          btnPush.classList.add("active");
+          document.getElementById("btnPushLabel").textContent = "Push Ativo";
+          this.dispatcher.sendBrowserNotification(
+            "Notificações Ativadas",
+            "Você será avisado imediatamente quando aviões alternarem em SBBR.",
+            "bsb-push-ok"
+          );
+        } else if (res === "unsupported") {
+          document.getElementById("btnPushLabel").textContent = "Push Indisponível";
+        } else {
+          document.getElementById("btnPushLabel").textContent = "Push Bloqueado";
+        }
+      });
+
+      // Botão Simulação
+      document.getElementById("btnSim").addEventListener("click", () => {
+        if (this.sim.active) {
+          this.stopSimulation();
+        } else {
+          this.startSimulation();
+        }
+      });
+
+      // Botão Filtros (abre aba Regras)
+      document.getElementById("btnSettings").addEventListener("click", () => {
+        this.switchTab("rules");
+      });
+
+      // Controles do mapa
+      const btnMapLayer = document.getElementById("btnMapLayer");
+      if (btnMapLayer) {
+        btnMapLayer.addEventListener("click", () => {
+          btnMapLayer.textContent = this.radar.cycleBaseLayer();
+        });
+      }
+      document.getElementById("btnCenterSBBR").addEventListener("click", () => {
+        this.radar.centerOn(SBBR.lat, SBBR.lon, 8);
+      });
+      const btnRings = document.getElementById("btnToggleRings");
+      btnRings.addEventListener("click", () => {
+        const vis = this.radar.toggleRings();
+        btnRings.classList.toggle("active", vis);
+      });
+      document.getElementById("btnToggleMode").addEventListener("click", () => {
+        if (this.sim.active) {
+          this._runSimTick();
+        } else {
+          this.pollLiveOnce();
+        }
+      });
+
+      // Fechar banner e cartão selecionado
+      document.getElementById("btnBannerClose").addEventListener("click", () => {
+        document.getElementById("criticalBanner").classList.add("hidden");
+      });
+      document.getElementById("btnBannerFocus").addEventListener("click", () => {
+        const latestAlert = this.tracker.activeAlerts[0];
+        if (latestAlert) {
+          const fl = this.flights.find((f) => f.hex === latestAlert.hex);
+          if (fl) this.selectFlight(fl, true);
+        }
+      });
+      document.getElementById("btnCloseSelected").addEventListener("click", () => {
+        this.selectedHex = null;
+        this.radar.selectedHex = null;
+        this.radar.updateFlights(this.getFilteredByAirline(this.flights));
+        document.getElementById("selectedFlightCard").classList.add("hidden");
+      });
+
+      // Abas
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => this.switchTab(btn.dataset.tab));
+      });
+
+      // Limpar histórico
+      document.getElementById("btnClearAlerts").addEventListener("click", () => {
+        this.tracker.activeAlerts = [];
+        this.tracker.emittedKeys.clear();
+        this.renderAlerts();
+        document.getElementById("criticalBanner").classList.add("hidden");
+      });
+
+      // Busca e filtros de voos / companhia aérea
+      document.getElementById("flightSearchInput").addEventListener("input", (e) => {
+        this.searchTerm = e.target.value.trim().toUpperCase();
+        this.renderFlightsTable();
+      });
+      document.querySelectorAll(".pill-filter").forEach((pill) => {
+        pill.addEventListener("click", () => {
+          document.querySelectorAll(".pill-filter").forEach((p) => p.classList.remove("active"));
+          pill.classList.add("active");
+          this.flightFilter = pill.dataset.filter;
+          this.renderFlightsTable();
+        });
+      });
+
+      const mapAirlineSelect = document.getElementById("mapAirlineSelect");
+      if (mapAirlineSelect) {
+        mapAirlineSelect.addEventListener("change", (e) => {
+          this.setAirlineFilter(e.target.value);
+        });
+      }
+      document.querySelectorAll(".airline-pill").forEach((pill) => {
+        pill.addEventListener("click", () => {
+          this.setAirlineFilter(pill.dataset.airline);
+        });
+      });
+
+      // Regras & Limiares
+      const bindCheck = (id, key) => {
+        const el = document.getElementById(id);
+        el.checked = this.settings[key];
+        el.addEventListener("change", () => {
+          this.settings[key] = el.checked;
+        });
+      };
+      bindCheck("ruleDivertFrom", "enableDivertFrom");
+      bindCheck("ruleDivertTo", "enableDivertTo");
+      bindCheck("ruleGoAround", "enableGoAround");
+      bindCheck("ruleHolding", "enableHolding");
+      bindCheck("ruleSoundEnabled", "soundEnabled");
+      bindCheck("ruleTtsEnabled", "ttsEnabled");
+
+      document.getElementById("ruleVolume").addEventListener("input", (e) => {
+        this.settings.volume = Number(e.target.value);
+        document.getElementById("volumeValueLabel").textContent = `${this.settings.volume}%`;
+      });
+      document.getElementById("ruleGoAroundAlt").addEventListener("input", (e) => {
+        this.settings.goAroundAlt = Number(e.target.value);
+        document.getElementById("goAroundAltLabel").textContent = `${this.settings.goAroundAlt.toLocaleString("pt-BR")} ft`;
+      });
+      document.getElementById("ruleHoldingAngle").addEventListener("input", (e) => {
+        this.settings.holdingAngle = Number(e.target.value);
+        document.getElementById("holdingAngleLabel").textContent = `${this.settings.holdingAngle}°`;
+      });
+      document.getElementById("rulePollInterval").addEventListener("input", (e) => {
+        this.settings.pollIntervalSec = Number(e.target.value);
+        document.getElementById("pollIntervalLabel").textContent = `${this.settings.pollIntervalSec} s`;
+        if (!this.sim.active) {
+          this._scheduleLivePolling();
+        }
+      });
+    }
+
+    switchTab(tabName) {
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        const active = b.dataset.tab === tabName;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      document.querySelectorAll(".tab-content").forEach((c) => {
+        c.classList.toggle("active", c.id === `tab-${tabName}`);
+      });
+    }
+
+    // --- Controle de Modo Ao Vivo vs Simulação ---
+    startLiveMode() {
+      this.sim.stop();
+      if (this.simTimer) {
+        clearInterval(this.simTimer);
+        this.simTimer = null;
+      }
+
+      const btnSim = document.getElementById("btnSim");
+      btnSim.classList.remove("sim-active");
+      document.getElementById("btnSimLabel").textContent = "Simular Cenário de Alternados";
+
+      this.setSourceIndicator("Conectando ADS-B...", "live");
+      this.pollLiveOnce();
+      this.fetchMetarLive();
+      this._scheduleLivePolling();
+    }
+
+    _scheduleLivePolling() {
+      if (this.pollTimer) clearInterval(this.pollTimer);
+      this.pollTimer = setInterval(() => {
+        if (!this.sim.active) {
+          this.pollLiveOnce();
+          if (Date.now() - this.lastMetarFetch > 120000) {
+            this.fetchMetarLive();
+          }
+        }
+      }, this.settings.pollIntervalSec * 1000);
+    }
+
+    startSimulation() {
+      // Desbloqueia áudio na interação do clique
+      this.dispatcher.unlockAudio();
+
+      if (this.pollTimer) {
+        clearInterval(this.pollTimer);
+        this.pollTimer = null;
+      }
+
+      this.tracker.reset();
+      this.sim.start();
+
+      const btnSim = document.getElementById("btnSim");
+      btnSim.classList.add("sim-active");
+      document.getElementById("btnSimLabel").textContent = "Parar Simulação (Voltar ao Vivo)";
+      this.setSourceIndicator("Simulação Ativa (CB SBBR)", "sim");
+
+      // Atualiza METAR simulado de tempestade em Brasília
+      this.renderMetars(this.sim.getSimulatedMetars());
+
+      // Executa sequência inicial para popular trilhas e disparar detecções
+      const frames = this.sim.generateInitialFrames();
+      frames.forEach((frame) => {
+        this.flights = this.tracker.processSnapshot(frame, (alertObj) => this._handleNewAlert(alertObj));
+      });
+
+      this._refreshViews();
+      this.switchTab("alerts");
+
+      this.simTimer = setInterval(() => this._runSimTick(), 1500);
+    }
+
+    stopSimulation() {
+      this.sim.stop();
+      if (this.simTimer) {
+        clearInterval(this.simTimer);
+        this.simTimer = null;
+      }
+      this.tracker.reset();
+      document.getElementById("criticalBanner").classList.add("hidden");
+      this.startLiveMode();
+    }
+
+    _runSimTick() {
+      const frame = this.sim.step(false);
+      this.flights = this.tracker.processSnapshot(frame, (alertObj) => this._handleNewAlert(alertObj));
+      this._refreshViews();
+    }
+
+    // --- Busca ADS-B e METAR Reais com Fallback Browser ---
+    async pollLiveOnce() {
+      try {
+        let data = null;
+        let sourceName = "Proxy Local";
+
+        const proxyRes = await fetch("/api/adsb", { cache: "no-store" });
+        const proxyJson = await proxyRes.json();
+
+        if (proxyJson.ok && Array.isArray(proxyJson.ac)) {
+          data = proxyJson.ac;
+          sourceName = `ADS-B Ao Vivo (${proxyJson.source})`;
+        } else {
+          // Fallback direto pelo navegador (CORS habilitado em adsb.lol / airplanes.live / opensky)
+          const direct = await this._fetchAdsbDirectBrowser();
+          data = direct.ac;
+          sourceName = `ADS-B Direto (${direct.source})`;
+        }
+
+        this.setSourceIndicator(sourceName, "live");
+        await this._resolveUnknownRoutes(data);
+
+        this.flights = this.tracker.processSnapshot(data, (alertObj) => this._handleNewAlert(alertObj));
+        this._refreshViews();
+      } catch (_err) {
+        this.setSourceIndicator("Sem sinal ADS-B (use Simular)", "err");
+        document.getElementById("lastUpdateLabel").textContent = `Falha às ${formatTime(Date.now())}`;
+      }
+    }
+
+    async _fetchAdsbDirectBrowser() {
+      const endpoints = [
+        { name: "adsb.lol", url: `https://api.adsb.lol/v2/point/${SBBR.lat}/${SBBR.lon}/250` },
+        { name: "airplanes.live", url: `https://api.airplanes.live/v2/point/${SBBR.lat}/${SBBR.lon}/250` }
+      ];
+      for (const ep of endpoints) {
+        try {
+          const r = await fetch(ep.url, { mode: "cors" });
+          if (r.ok) {
+            const j = await r.json();
+            if (Array.isArray(j.ac)) return { source: ep.name, ac: j.ac };
+          }
+        } catch (_e) {
+          // Tenta próximo
+        }
+      }
+      // Fallback OpenSky
+      const osky = await fetch("https://opensky-network.org/api/states/all?lamin=-20.5&lomin=-53.0&lamax=-11.2&lomax=-42.8");
+      if (!osky.ok) throw new Error("Todas as fontes ADS-B falharam");
+      const oJson = await osky.json();
+      const ac = (oJson.states || [])
+        .filter((s) => s[5] != null && s[6] != null)
+        .map((s) => ({
+          hex: String(s[0] || "").trim().toLowerCase(),
+          flight: String(s[1] || "").trim(),
+          lon: s[5],
+          lat: s[6],
+          alt_baro: s[8] ? "ground" : (s[7] != null ? Math.round(s[7] * 3.28084) : null),
+          gs: s[9] != null ? Math.round(s[9] * 1.94384) : null,
+          track: s[10],
+          baro_rate: s[11] != null ? Math.round(s[11] * 196.8504) : null,
+          squawk: s[14]
+        }));
+      return { source: "opensky", ac };
+    }
+
+    async _resolveUnknownRoutes(acList) {
+      const toQuery = [];
+      for (const ac of acList) {
+        const cs = String(ac.flight || "").trim().toUpperCase();
+        if (cs.length >= 4 && !this.tracker.getRoute(cs) && ac.lat != null && ac.lon != null) {
+          toQuery.push({ callsign: cs, lat: ac.lat, lng: ac.lon });
+        }
+        if (toQuery.length >= 30) break;
+      }
+      if (!toQuery.length) return;
+
+      try {
+        let routes = null;
+        const r = await fetch("/api/routes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ planes: toQuery })
+        });
+        const j = await r.json();
+        if (j.ok && Array.isArray(j.routes)) {
+          routes = j.routes;
+        } else {
+          const direct = await fetch("https://api.adsb.lol/api/0/routeset", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ planes: toQuery })
+          });
+          if (direct.ok) routes = await direct.json();
+        }
+
+        if (Array.isArray(routes)) {
+          for (const item of routes) {
+            const cs = item.callsign || item._airports?.[0]?.callsign;
+            const airports = item._airports || item.airport_codes || [];
+            if (item.callsign && Array.isArray(item.airport_codes) && item.airport_codes.length >= 2) {
+              this.tracker.setRoute(item.callsign, item.airport_codes[0], item.airport_codes[item.airport_codes.length - 1]);
+            } else if (cs && airports.length >= 2 && airports[0].icao) {
+              this.tracker.setRoute(cs, airports[0].icao, airports[airports.length - 1].icao);
+            }
+          }
+        }
+      } catch (_err) {
+        // Heurística de trajetória continua funcionando mesmo sem routeset
+      }
+    }
+
+    async fetchMetarLive() {
+      this.lastMetarFetch = Date.now();
+      try {
+        const r = await fetch("/api/metar", { cache: "no-store" });
+        const j = await r.json();
+        if (j.ok && Array.isArray(j.metars) && j.metars.length) {
+          this.renderMetars(j.metars);
+          return;
+        }
+        const direct = await fetch("https://aviationweather.gov/api/data/metar?ids=SBBR,SBGO,SBCF,SBUL,SBPJ&format=json");
+        if (direct.ok) {
+          const list = await direct.json();
+          if (Array.isArray(list) && list.length) {
+            this.renderMetars(list);
+            return;
+          }
+        }
+      } catch (_err) {
+        // Exibe aviso discreto caso offline
+      }
+      document.getElementById("metarStrip").innerHTML =
+        `<div class="metar-pill">METAR ao vivo indisponível offline — ative Simulação para testar condições CB/TS em SBBR.</div>`;
+    }
+
+    renderMetars(metars) {
+      const strip = document.getElementById("metarStrip");
+      strip.innerHTML = "";
+
+      let sbbrData = null;
+      metars.forEach((m) => {
+        const icao = m.icaoId || m.station_id || "---";
+        const raw = m.rawOb || m.raw_text || "";
+        if (icao === "SBBR") sbbrData = m;
+
+        const hasStorm = /TS|CB|SQ|\+RA|FC|GR/i.test(raw);
+        const lowVis = (m.visib != null && Number(m.visib) < 3) || /BKN00|OVC00|OVC01/i.test(raw);
+        const cls = hasStorm ? "wx-storm" : lowVis ? "wx-ifr" : "wx-vfr";
+
+        const pill = document.createElement("div");
+        pill.className = `metar-pill ${cls}`;
+        pill.title = raw;
+        pill.textContent = raw || `${icao}: Sem dados`;
+        strip.appendChild(pill);
+      });
+
+      // Atualiza pista ativa estimada e nível de risco meteorológico de SBBR
+      if (sbbrData) {
+        if (this.atcRadio) {
+          this.atcRadio.updateMetar(sbbrData);
+        }
+        const wdir = Number(sbbrData.wdir ?? 110);
+        const raw = sbbrData.rawOb || "";
+        const runwayEl = document.getElementById("activeRunway");
+        // Vento entre 020° e 199° favorece cabeceiras 11L/11R; caso contrário 29L/29R
+        const rwyText = (wdir >= 20 && wdir <= 199) ? "11L / 11R" : "29L / 29R";
+        runwayEl.textContent = `${rwyText} (${String(wdir).padStart(3, "0")}°)`;
+
+        const riskEl = document.getElementById("meteoRisk");
+        riskEl.className = "stat-value";
+        if (/TS|CB|SQ|\+RA/i.test(raw)) {
+          riskEl.textContent = "ALTO - CB/TS";
+          riskEl.classList.add("badge-risk-high");
+        } else if ((sbbrData.visib != null && Number(sbbrData.visib) < 5) || Number(sbbrData.wgst || 0) >= 22) {
+          riskEl.textContent = "MODERADO";
+          riskEl.classList.add("badge-risk-med");
+        } else {
+          riskEl.textContent = "BAIXO";
+          riskEl.classList.add("badge-risk-low");
+        }
+      }
+    }
+
+    setSourceIndicator(text, mode) {
+      document.getElementById("sourceStatus").textContent = text;
+      const dot = document.getElementById("sourceDot");
+      dot.className = "dot " + (mode === "sim" ? "dot-sim" : mode === "err" ? "dot-err" : "dot-live");
+    }
+
+    _handleNewAlert(alertObj) {
+      if (this.atcRadio) {
+        this.atcRadio.duck(5000);
+      }
+      this.dispatcher.dispatch(alertObj);
+
+      // Mostra banner crítico para alternâncias e arremetidas
+      if (alertObj.type !== "HOLDING_SBBR" || this.tracker.activeAlerts.length === 1) {
+        const banner = document.getElementById("criticalBanner");
+        document.getElementById("criticalBannerTitle").textContent =
+          `${ALERT_META[alertObj.type].label} • ${alertObj.callsign}`;
+        document.getElementById("criticalBannerDetail").textContent = alertObj.summary;
+        banner.classList.remove("hidden");
+      }
+    }
+
+    getFilteredByAirline(flights) {
+      if (!this.airlineFilter || this.airlineFilter === "all") {
+        return flights;
+      }
+      return flights.filter((fl) => getAirlineCategory(fl.callsign) === this.airlineFilter);
+    }
+
+    setAirlineFilter(airlineKey) {
+      this.airlineFilter = airlineKey || "all";
+
+      const mapSelect = document.getElementById("mapAirlineSelect");
+      if (mapSelect) {
+        mapSelect.value = this.airlineFilter;
+        mapSelect.classList.toggle("active", this.airlineFilter !== "all");
+      }
+
+      document.querySelectorAll(".airline-pill").forEach((pill) => {
+        pill.classList.toggle("active", pill.dataset.airline === this.airlineFilter);
+      });
+
+      const airlineFlights = this.getFilteredByAirline(this.flights);
+      this._updateAirlineCounters(airlineFlights.length);
+      this.radar.updateFlights(airlineFlights);
+      this.renderFlightsTable();
+    }
+
+    _updateAirlineCounters(filteredCount = null) {
+      const counts = {
+        all: this.flights.length,
+        LATAM: 0,
+        GOL: 0,
+        AZUL: 0,
+        VOEPASS: 0,
+        INTL: 0,
+        CARGO: 0,
+        MIL: 0,
+        GA: 0
+      };
+      for (const fl of this.flights) {
+        const cat = getAirlineCategory(fl.callsign);
+        if (counts[cat] != null) counts[cat] += 1;
+      }
+
+      const mapSelect = document.getElementById("mapAirlineSelect");
+      if (mapSelect && mapSelect.options) {
+        for (let i = 0; i < mapSelect.options.length; i++) {
+          const opt = mapSelect.options[i];
+          const meta = AIRLINE_FILTER_META[opt.value];
+          if (meta) {
+            opt.textContent = `${meta.selectLabel} (${counts[opt.value] || 0})`;
+          }
+        }
+      }
+
+      document.querySelectorAll(".airline-pill").forEach((pill) => {
+        const key = pill.dataset.airline;
+        const meta = AIRLINE_FILTER_META[key];
+        if (meta) {
+          pill.textContent = `${meta.pillLabel} (${counts[key] || 0})`;
+        }
+      });
+
+      const activeCount = filteredCount != null ? filteredCount : this.getFilteredByAirline(this.flights).length;
+      document.getElementById("trafficCount").textContent =
+        this.airlineFilter === "all"
+          ? `${this.flights.length} voos`
+          : `${activeCount} / ${this.flights.length} voos`;
+      document.getElementById("flightsBadge").textContent = String(activeCount);
+    }
+
+    _refreshViews() {
+      const airlineFlights = this.getFilteredByAirline(this.flights);
+      this._updateAirlineCounters(airlineFlights.length);
+      document.getElementById("alertsBadge").textContent = String(this.tracker.activeAlerts.length);
+      document.getElementById("lastUpdateLabel").textContent = `Atualizado ${formatTime(Date.now())}`;
+
+      if (this.atcRadio) {
+        this.atcRadio.updateContext(this.flights, this.tracker.activeAlerts);
+      }
+      this.radar.updateFlights(airlineFlights);
+      this.renderAlerts();
+      this.renderFlightsTable();
+
+      if (this.selectedHex) {
+        const fl = this.flights.find((f) => f.hex === this.selectedHex);
+        if (fl) this._populateSelectedCard(fl);
+      }
+    }
+
+    renderAlerts() {
+      const list = document.getElementById("alertsList");
+      const alerts = this.tracker.activeAlerts;
+      document.getElementById("alertSummaryText").textContent =
+        alerts.length > 0
+          ? `${alerts.length} evento(s) detectado(s) na TMA Brasília`
+          : "Monitorando eventos em SBBR e alternados...";
+
+      if (!alerts.length) {
+        list.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">📡</div>
+            <h4>Nenhum voo alternando detectado no momento</h4>
+            <p>O radar está analisando trajetórias, cabeceiras e boletins METAR. Você também pode clicar em <strong>Simular Cenário de Alternados</strong> para testar todos os alertas agora.</p>
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = "";
+      alerts.forEach((al) => {
+        const card = document.createElement("article");
+        card.className = `alert-card type-${al.type}`;
+
+        const routeArrow = al.alternateDest
+          ? `${al.origin} → <span style="text-decoration:line-through;opacity:0.6">${al.originalDest}</span> → <strong>${al.alternateDest}</strong>`
+          : `${al.origin} → <strong>${al.originalDest}</strong>`;
+
+        card.innerHTML = `
+          <div class="alert-card-top">
+            <span class="alert-type-pill pill-${al.type}">${ALERT_META[al.type].label}</span>
+            <span class="alert-time">${formatTime(al.ts)}</span>
+          </div>
+          <div class="alert-flight-row">
+            <span class="alert-callsign">${al.callsign}</span>
+            <span class="alert-airline">${al.airline} • ${al.aircraftType} (${al.registration})</span>
+          </div>
+          <div class="alert-route-box">${routeArrow}</div>
+          <div class="alert-metrics">
+            <span>Dist BSB: ${al.distSBBR.toFixed(1)} NM</span>
+            <span>Alt: ${formatAlt(al.alt)}</span>
+            <span>V/S: ${al.vrate >= 0 ? "+" : ""}${Math.round(al.vrate)} fpm</span>
+          </div>
+          <p class="alert-desc">${al.reason}</p>
+        `;
+
+        card.addEventListener("click", () => {
+          const fl = this.flights.find((f) => f.hex === al.hex);
+          if (fl) this.selectFlight(fl, true);
+        });
+        list.appendChild(card);
+      });
+    }
+
+    renderFlightsTable() {
+      const tbody = document.getElementById("flightsTableBody");
+      const baseList = this.getFilteredByAirline(this.flights);
+      const filtered = baseList.filter((fl) => {
+        if (this.flightFilter === "alert" && fl.statusType === "NORMAL") return false;
+        if (this.flightFilter === "sbbr" && fl.destination !== "SBBR" && fl.distSBBR > 55) return false;
+        if (
+          this.flightFilter === "commercial" &&
+          fl.origin === "---" &&
+          fl.destination === "---" &&
+          !/^(TAM|GLO|AZU|PTB|TAP|CMP|AAL|SID|TTL|QTR|DAE|LAN|ABJ|AVA|AFR|IBE|KLM|DLH|UAL|DAL)/.test(fl.callsign)
+        ) return false;
+
+        if (this.searchTerm) {
+          const hay = `${fl.callsign} ${fl.registration} ${fl.airline} ${fl.origin} ${fl.destination} ${fl.alternateTarget || ""} ${fl.statusType}`.toUpperCase();
+          if (!hay.includes(this.searchTerm)) return false;
+        }
+        return true;
+      });
+
+      tbody.innerHTML = "";
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-dim);padding:24px">Nenhum voo correspondente ao filtro.</td></tr>`;
+        return;
+      }
+
+      filtered.forEach((fl) => {
+        const meta = ALERT_META[fl.statusType] || ALERT_META.NORMAL;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>
+            <strong style="font-family:var(--font-mono)">${fl.callsign}</strong><br/>
+            <span style="color:var(--text-dim);font-size:0.68rem">${fl.aircraftType} • ${fl.registration}</span>
+          </td>
+          <td>
+            <span class="status-mini pill-${fl.statusType}" style="color:${meta.color};background:rgba(255,255,255,0.06)">${meta.label}</span><br/>
+            <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--text-muted)">${fl.origin} → ${fl.alternateTarget || fl.destination}</span>
+          </td>
+          <td style="font-family:var(--font-mono)">
+            ${formatAlt(fl.alt)}<br/>
+            <span style="color:var(--text-dim);font-size:0.68rem">${Math.round(fl.gs)} kt</span>
+          </td>
+          <td style="font-family:var(--font-mono)">${fl.distSBBR.toFixed(0)} NM</td>
+          <td><button class="btn btn-xs btn-ghost" type="button">Ver</button></td>
+        `;
+        tr.querySelector("button").addEventListener("click", () => this.selectFlight(fl, true));
+        tbody.appendChild(tr);
+      });
+    }
+
+    selectFlight(fl, center = false) {
+      this.selectedHex = fl.hex;
+      this._populateSelectedCard(fl);
+      if (center) {
+        this.radar.focusFlight(fl);
+      }
+    }
+
+    _populateSelectedCard(fl) {
+      const card = document.getElementById("selectedFlightCard");
+      const header = document.getElementById("selHeader");
+      const meta = ALERT_META[fl.statusType] || ALERT_META.NORMAL;
+      const isAlert = fl.statusType !== "NORMAL";
+
+      if (header) {
+        header.classList.toggle("alert-header", isAlert);
+      }
+
+      const badge = document.getElementById("selBadge");
+      badge.textContent = meta.label;
+      badge.style.color = isAlert ? "#ffffff" : "#fbbf24";
+      badge.style.background = isAlert ? "rgba(0,0,0,0.35)" : "rgba(15,23,42,0.9)";
+
+      document.getElementById("selCallsign").textContent = fl.callsign;
+      document.getElementById("selMeta").textContent = `${fl.airline} • ${fl.aircraftType} • ${fl.registration}`;
+
+      const originCode = fl.origin && fl.origin !== "---" ? fl.origin : "---";
+      const targetDest = fl.alternateTarget || (fl.destination && fl.destination !== "---" ? fl.destination : "---");
+      const originEl = document.getElementById("selRouteOrigin");
+      const destEl = document.getElementById("selRouteDest");
+      const progEl = document.getElementById("selProgressFill");
+      const routeSubEl = document.getElementById("selRouteSub");
+
+      if (originEl) originEl.textContent = originCode;
+      if (destEl) destEl.textContent = targetDest;
+
+      let pct = 50;
+      const oApt = AIRPORTS_LOOKUP[originCode];
+      const dApt = AIRPORTS_LOOKUP[targetDest];
+      if (oApt && dApt) {
+        const totalDist = haversineNM(oApt.lat, oApt.lon, dApt.lat, dApt.lon);
+        const remDist = haversineNM(fl.lat, fl.lon, dApt.lat, dApt.lon);
+        if (totalDist > 1) {
+          pct = Math.max(5, Math.min(98, Math.round((1 - remDist / totalDist) * 100)));
+        }
+        if (routeSubEl) {
+          routeSubEl.textContent = fl.alternateTarget
+            ? `Alternando de ${fl.destination} → ${fl.alternateTarget} (${remDist.toFixed(0)} NM restantes)`
+            : `${pct}% da rota • ${remDist.toFixed(0)} NM para ${targetDest}`;
+        }
+      } else if (routeSubEl) {
+        routeSubEl.textContent = fl.alternateTarget
+          ? `Alternando de ${fl.destination} para ${fl.alternateTarget}`
+          : `Distância de Brasília: ${fl.distSBBR.toFixed(1)} NM`;
+      }
+      if (progEl) progEl.style.width = `${pct}%`;
+
+      const routeText = fl.alternateTarget
+        ? `${fl.origin} → ${fl.destination} (ALT ${fl.alternateTarget})`
+        : `${fl.origin} → ${fl.destination}`;
+
+      document.getElementById("selGrid").innerHTML = `
+        <div class="sel-cell"><span>Rota</span><strong>${routeText}</strong></div>
+        <div class="sel-cell"><span>Dist. SBBR</span><strong>${fl.distSBBR.toFixed(1)} NM</strong></div>
+        <div class="sel-cell"><span>Altitude</span><strong>${formatAlt(fl.alt)}</strong></div>
+        <div class="sel-cell"><span>Veloc. / Proa</span><strong>${Math.round(fl.gs)} kt / ${fl.track != null ? Math.round(fl.track) + "°" : "---"}</strong></div>
+        <div class="sel-cell"><span>Razão Vert.</span><strong>${fl.vrate >= 0 ? "+" : ""}${Math.round(fl.vrate)} fpm</strong></div>
+        <div class="sel-cell"><span>Squawk</span><strong>${fl.squawk}</strong></div>
+      `;
+      document.getElementById("selReason").textContent = fl.reason;
+      card.classList.remove("hidden");
+    }
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    window.bsbApp = new BSBAlternadosApp();
+  });
+})();

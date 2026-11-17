@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="description" content="Radar ao vivo de monitoramento e alerta para voos alternando em Brasília (SBBR), arremetidas e esperas via ADS-B e METAR." />
+  <title>BSB Alternados Radar — Alerta SBBR</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="manifest" href="/manifest.json" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Cabeçalho ATC / CCO -->
+    <header class="topbar">
+      <div class="brand-area">
+        <div class="brand-logo" aria-hidden="true">
+          <span class="radar-ping"></span>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9" stroke-opacity="0.45"></circle>
+            <circle cx="12" cy="12" r="4.5" stroke-opacity="0.7"></circle>
+            <path d="M12 3v4M12 17v4M3 12h4M17 12h4" stroke-opacity="0.5"></path>
+            <path d="M12 12l5.5-5.5" stroke="#06b6d4" stroke-width="2.2"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>BSB Alternados Radar <span class="icao-pill">SBBR</span></h1>
+          <p class="subtitle">Monitoramento TMA Brasília &amp; Aeroportos Alternados (ADS-B + METAR)</p>
+        </div>
+      </div>
+
+      <!-- Telemetria de Status -->
+      <div class="telemetry-strip">
+        <div class="stat-chip" id="sourceChip">
+          <span class="dot dot-live" id="sourceDot"></span>
+          <div>
+            <span class="stat-label">Fonte de Dados</span>
+            <strong class="stat-value" id="sourceStatus">Conectando...</strong>
+          </div>
+        </div>
+
+        <div class="stat-chip">
+          <div>
+            <span class="stat-label">Tráfego TMA / Raio</span>
+            <strong class="stat-value" id="trafficCount">0 voos</strong>
+          </div>
+        </div>
+
+        <div class="stat-chip">
+          <div>
+            <span class="stat-label">Pista Ativa SBBR</span>
+            <strong class="stat-value cyan" id="activeRunway">11L / 11R</strong>
+          </div>
+        </div>
+
+        <div class="stat-chip">
+          <div>
+            <span class="stat-label">Risco Meteo Alternância</span>
+            <strong class="stat-value badge-risk-low" id="meteoRisk">BAIXO</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Botões de Ação Rápida -->
+      <div class="actions-area">
+        <button id="btnAudio" class="btn btn-outline" type="button" title="Ativar e testar alerta sonoro e voz em português">
+          <span class="btn-icon">🔊</span>
+          <span id="btnAudioLabel">Ativar / Testar Som &amp; Voz</span>
+        </button>
+
+        <button id="btnPush" class="btn btn-outline" type="button" title="Permitir notificações no navegador/celular">
+          <span class="btn-icon">🔔</span>
+          <span id="btnPushLabel">Notificações Push</span>
+        </button>
+
+        <button id="btnSim" class="btn btn-warning" type="button" title="Simular cenário real de tempestade em SBBR com alternados e arremetidas">
+          <span class="btn-icon">⚡</span>
+          <span id="btnSimLabel">Simular Cenário de Alternados</span>
+        </button>
+
+        <button id="btnSettings" class="btn btn-ghost" type="button" title="Abrir Regras e Filtros de Alerta">
+          <span class="btn-icon">⚙️</span>
+          <span>Filtros</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Barra de METAR ao Vivo -->
+    <section class="metar-bar" aria-label="Boletins meteorológicos METAR">
+      <div class="metar-title">METAR AO VIVO</div>
+      <div class="metar-scroll" id="metarStrip">
+        <div class="metar-pill">Carregando boletins SBBR, SBGO, SBCF, SBUL, SBPJ...</div>
+      </div>
+      <div class="last-update" id="lastUpdateLabel">Atualizando...</div>
+    </section>
+
+    <!-- Banner de Alerta Crítico de Emergência -->
+    <div id="criticalBanner" class="critical-banner hidden" role="alert">
+      <div class="critical-banner-left">
+        <span class="critical-pulse">⚠ ALERTA OPERACIONAL</span>
+        <strong id="criticalBannerTitle">Voo alternando detectado</strong>
+        <span id="criticalBannerDetail"></span>
+      </div>
+      <div class="critical-banner-actions">
+        <button id="btnBannerFocus" class="btn btn-sm btn-light" type="button">Focar no Mapa</button>
+        <button id="btnBannerClose" class="btn btn-sm btn-ghost-light" type="button" aria-label="Fechar banner">✕</button>
+      </div>
+    </div>
+
+    <!-- Área Principal: Mapa Radar + Painel Lateral -->
+    <main class="main-grid">
+      <!-- Mapa Radar Interativo -->
+      <section class="radar-panel" aria-label="Mapa Radar TMA Brasília">
+        <div id="map" class="radar-map"></div>
+        <canvas id="fallbackRadarCanvas" class="fallback-canvas hidden"></canvas>
+
+        <!-- Legenda Flutuante no Mapa -->
+        <div class="map-legend">
+          <div class="legend-title">Legenda Radar</div>
+          <div class="legend-item"><span class="swatch swatch-divert-from"></span> Alternando DE SBBR</div>
+          <div class="legend-item"><span class="swatch swatch-divert-to"></span> Alternando PARA SBBR</div>
+          <div class="legend-item"><span class="swatch swatch-goaround"></span> Arremetida (Go-Around)</div>
+          <div class="legend-item"><span class="swatch swatch-holding"></span> Em Órbita / Espera</div>
+          <div class="legend-item"><span class="swatch swatch-normal"></span> Tráfego Normal</div>
+        </div>
+
+        <!-- Overlay de Controles do Mapa -->
+        <div class="map-controls-overlay">
+          <select id="mapAirlineSelect" class="map-pill-select" aria-label="Filtrar por companhia aérea" title="Filtrar voos no mapa e na lista por companhia aérea">
+            <option value="all">Cias: Todas</option>
+            <option value="LATAM">LATAM</option>
+            <option value="GOL">GOL</option>
+            <option value="AZUL">Azul</option>
+            <option value="VOEPASS">Voepass</option>
+            <option value="INTL">Internacionais</option>
+            <option value="CARGO">Cargueiros</option>
+            <option value="MIL">Militar / FAB</option>
+            <option value="GA">Executiva / Geral</option>
+          </select>
+          <button id="btnMapLayer" class="map-pill-btn active" type="button">Mapa: FR24 Satélite</button>
+          <button id="btnCenterSBBR" class="map-pill-btn" type="button">Centralizar SBBR</button>
+          <button id="btnToggleRings" class="map-pill-btn active" type="button">Anéis 30/87/180 NM</button>
+          <button id="btnToggleMode" class="map-pill-btn" type="button">Atualizar Agora</button>
+        </div>
+
+        <!-- Cartão de Voo Selecionado (Estilo FR24) -->
+        <div id="selectedFlightCard" class="selected-flight-card hidden">
+          <div class="selected-header" id="selHeader">
+            <div>
+              <span class="selected-badge" id="selBadge">NORMAL</span>
+              <h3 id="selCallsign">—</h3>
+              <span class="selected-sub" id="selMeta">—</span>
+            </div>
+            <button id="btnCloseSelected" class="btn-icon-only" type="button" aria-label="Fechar detalhes">✕</button>
+          </div>
+          <div class="sel-body">
+            <div class="sel-route-banner" id="selRouteBanner">
+              <div class="sel-route-codes">
+                <strong id="selRouteOrigin">---</strong>
+                <span class="sel-plane-sep">✈</span>
+                <strong id="selRouteDest">---</strong>
+              </div>
+              <div class="sel-progress-track">
+                <div class="sel-progress-fill" id="selProgressFill" style="width:50%"></div>
+              </div>
+              <div class="sel-route-sub" id="selRouteSub">—</div>
+            </div>
+            <div class="selected-grid" id="selGrid"></div>
+            <p class="selected-reason" id="selReason"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Painel Lateral de Alertas, Tráfego, Torre e Regras -->
+      <aside class="side-panel">
+        <!-- Mini-Player Persistente da Torre (continua tocando ao trocar de aba) -->
+        <div id="atcBgBar" class="atc-bg-bar">
+          <div class="atc-bg-left">
+            <span class="atc-onair-dot" id="atcOnAirDot"></span>
+            <div class="atc-bg-meta">
+              <strong id="atcBgStation">BSB • 128.500 MHz</strong>
+              <small id="atcBgStatus">Áudio real VHF em segundo plano desligado</small>
+            </div>
+          </div>
+          <div class="atc-bg-controls">
+            <button id="btnAtcBgToggle" class="btn btn-xs btn-outline" type="button" title="Ligar/Pausar fonia real VHF em segundo plano">▶ Ouvir</button>
+            <input id="atcBgVolume" type="range" min="0" max="100" value="70" class="atc-vol-slider" aria-label="Volume da Torre" title="Volume do rádio" />
+          </div>
+        </div>
+        <audio id="atcStreamAudio" preload="none"></audio>
+        <div id="atcYtContainer" class="atc-yt-hidden" aria-hidden="true"></div>
+
+        <nav class="panel-tabs" role="tablist">
+          <button class="tab-btn active" data-tab="alerts" role="tab" aria-selected="true">
+            Alertas <span class="tab-badge" id="alertsBadge">0</span>
+          </button>
+          <button class="tab-btn" data-tab="flights" role="tab" aria-selected="false">
+            Voos <span class="tab-badge neutral" id="flightsBadge">0</span>
+          </button>
+          <button class="tab-btn" data-tab="atc" role="tab" aria-selected="false">
+            Torre <span class="tab-badge neutral" id="atcBadge">OFF</span>
+          </button>
+          <button class="tab-btn" data-tab="rules" role="tab" aria-selected="false">
+            Regras
+          </button>
+        </nav>
+
+        <!-- Aba 1: Alertas Ativos & Histórico -->
+        <div id="tab-alerts" class="tab-content active">
+          <div class="tab-toolbar">
+            <span class="toolbar-info" id="alertSummaryText">Monitorando eventos em SBBR e alternados...</span>
+            <button id="btnClearAlerts" class="btn btn-xs btn-ghost" type="button">Limpar Histórico</button>
+          </div>
+          <div id="alertsList" class="alerts-list">
+            <div class="empty-state">
+              <div class="empty-icon">📡</div>
+              <h4>Nenhum voo alternando detectado no momento</h4>
+              <p>O radar está analisando trajetórias, cabeceiras e boletins METAR. Você também pode clicar em <strong>Simular Cenário de Alternados</strong> para testar todos os alertas agora.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Aba 2: Voos Monitorados na Região -->
+        <div id="tab-flights" class="tab-content">
+          <div class="tab-toolbar column">
+            <input
+              id="flightSearchInput"
+              type="search"
+              class="search-input"
+              placeholder="Filtrar por callsign, matrícula, rota ou status..."
+            />
+            <div class="filter-pills">
+              <button class="pill-filter active" data-filter="all" type="button">Todos</button>
+              <button class="pill-filter" data-filter="alert" type="button">Com Alerta</button>
+              <button class="pill-filter" data-filter="sbbr" type="button">Destino/TMA SBBR</button>
+              <button class="pill-filter" data-filter="commercial" type="button">Comerciais</button>
+            </div>
+            <div id="airlineQuickPills" class="airline-pills-row" aria-label="Filtro rápido por companhia aérea">
+              <button class="airline-pill active" data-airline="all" type="button">Todas</button>
+              <button class="airline-pill" data-airline="LATAM" type="button">LATAM</button>
+              <button class="airline-pill" data-airline="GOL" type="button">GOL</button>
+              <button class="airline-pill" data-airline="AZUL" type="button">Azul</button>
+              <button class="airline-pill" data-airline="VOEPASS" type="button">Voepass</button>
+              <button class="airline-pill" data-airline="INTL" type="button">Internac.</button>
+              <button class="airline-pill" data-airline="CARGO" type="button">Cargo</button>
+              <button class="airline-pill" data-airline="MIL" type="button">FAB</button>
+              <button class="airline-pill" data-airline="GA" type="button">Executiva</button>
+            </div>
+          </div>
+          <div class="flights-table-wrap">
+            <table class="flights-table">
+              <thead>
+                <tr>
+                  <th>Voo / Tipo</th>
+                  <th>Rota / Status</th>
+                  <th>Alt / Vel</th>
+                  <th>Dist BSB</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="flightsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Aba 3: Escuta da Torre / Fonia VHF Real em Segundo Plano -->
+        <div id="tab-atc" class="tab-content">
+          <div class="atc-container">
+            <div class="vhf-tuner-display">
+              <div class="vhf-top-row">
+                <span class="vhf-label">VHF COM1 • FONIA HUMANA REAL (AO VIVO)</span>
+                <span class="vhf-squelch-pill" id="atcSquelchBadge">STANDBY</span>
+              </div>
+              <div class="vhf-freq-row">
+                <span class="vhf-freq-digits" id="vhfFreqDisplay">128.500</span>
+                <span class="vhf-mhz">MHz</span>
+              </div>
+              <div class="vhf-station-sub" id="vhfStationDesc">Centro Brasília (128.500 MHz) • Receptor VHF Real (Voz Humana)</div>
+              <div class="vhf-action-row">
+                <button id="btnAtcMainToggle" class="btn btn-sm btn-warning" type="button">▶ Ligar Escuta VHF Real</button>
+                <span class="vhf-duck-hint">Auto-ducking nos alertas</span>
+              </div>
+            </div>
+
+            <div class="rule-group">
+              <h4>Receptores VHF Reais (Piloto ↔ Controle)</h4>
+              <div class="atc-channel-grid">
+                <button class="atc-channel-btn active" data-channel="BSB_1285" data-freq="128.500" type="button">
+                  <strong>Centro Brasília — 128.500 MHz</strong>
+                  <small>Áudio VHF real • Área Brasília (ACC-BS)</small>
+                </button>
+                <button class="atc-channel-btn" data-channel="BSB_1340" data-freq="134.000" type="button">
+                  <strong>Brasília Setor — 134.000 MHz</strong>
+                  <small>Áudio VHF real • Setor Brasília</small>
+                </button>
+                <button class="atc-channel-btn" data-channel="SP_1349" data-freq="134.900" type="button">
+                  <strong>Aproximação SP Setor 1 — 134.900 MHz</strong>
+                  <small>Áudio VHF real • APP São Paulo</small>
+                </button>
+                <button class="atc-channel-btn" data-channel="SP_12905" data-freq="129.050" type="button">
+                  <strong>Controle SP — 129.050 MHz</strong>
+                  <small>Áudio VHF real • Controle São Paulo</small>
+                </button>
+                <button class="atc-channel-btn" data-channel="CWB_1351" data-freq="135.100" type="button">
+                  <strong>Centro Curitiba — 135.100 MHz</strong>
+                  <small>Áudio VHF real • ACC Curitiba</small>
+                </button>
+                <button class="atc-channel-btn" data-channel="VCP_13625" data-freq="136.250" type="button">
+                  <strong>Campinas Viracopos — 136.250 MHz</strong>
+                  <small>Áudio VHF real • Pátio Azul / SBKP</small>
+                </button>
+                <button class="atc-channel-btn" data-channel="CUSTOM_STREAM" data-freq="STREAM" type="button">
+                  <strong>URL Externa (LiveATC / YouTube / Icecast)</strong>
+                  <small>Reproduz qualquer link de áudio externo em 2º plano</small>
+                </button>
+              </div>
+            </div>
+
+            <div class="rule-group">
+              <h4>Conectar Outro Stream / Live</h4>
+              <p class="atc-helper-text">Caso queira sintonizar outro feed (YouTube Live de torre, Icecast MP3 ou LiveATC), cole o link abaixo:</p>
+              <div class="atc-url-row">
+                <input id="atcCustomUrl" type="url" class="search-input" placeholder="https://... (Stream MP3 ou YouTube Live)" />
+                <button id="btnAtcPlayUrl" class="btn btn-sm btn-outline" type="button">Tocar</button>
+              </div>
+              <div class="liveatc-links-grid">
+                <a class="liveatc-link-chip" href="https://aeroescuta.com.br/" target="_blank" rel="noopener noreferrer">📡 Aeroescuta BR</a>
+                <a class="liveatc-link-chip" href="https://www.liveatc.net/search/?icao=SBBR" target="_blank" rel="noopener noreferrer">🎧 LiveATC SBBR</a>
+                <a class="liveatc-link-chip" href="https://www.liveatc.net/search/?icao=SBGR" target="_blank" rel="noopener noreferrer">🎧 LiveATC SBGR</a>
+                <a class="liveatc-link-chip" href="https://www.youtube.com/results?search_query=torre+brasilia+sbbr+ao+vivo+fonia" target="_blank" rel="noopener noreferrer">▶ YouTube SBBR</a>
+              </div>
+            </div>
+
+            <div class="rule-group">
+              <h4>Frequências Sintonizáveis (Clique p/ Ouvir)</h4>
+              <table class="freq-table">
+                <thead>
+                  <tr><th>Órgão</th><th>Frequência</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  <tr class="freq-row" data-channel="BSB_1285" data-freq="128.500" data-label="Centro Brasília (128.500 MHz)"><td>Centro Brasília</td><td>128.500 MHz</td><td>Stream Real</td></tr>
+                  <tr class="freq-row" data-channel="BSB_1340" data-freq="134.000" data-label="Brasília Setor (134.000 MHz)"><td>Brasília Setor</td><td>134.000 MHz</td><td>Stream Real</td></tr>
+                  <tr class="freq-row" data-channel="SP_1349" data-freq="134.900" data-label="Aproximação SP Setor 1 (134.900 MHz)"><td>APP SP Setor 1</td><td>134.900 MHz</td><td>Stream Real</td></tr>
+                  <tr class="freq-row" data-channel="SP_12905" data-freq="129.050" data-label="Controle SP (129.050 MHz)"><td>Controle SP</td><td>129.050 MHz</td><td>Stream Real</td></tr>
+                  <tr class="freq-row" data-channel="SP_12045" data-freq="120.450" data-label="Controle SP (120.450 MHz)"><td>Controle SP</td><td>120.450 MHz</td><td>Stream Real</td></tr>
+                  <tr class="freq-row" data-channel="CWB_1351" data-freq="135.100" data-label="Centro Curitiba (135.100 MHz)"><td>Centro Curitiba</td><td>135.100 MHz</td><td>Stream Real</td></tr>
+                  <tr class="freq-row" data-channel="VCP_13625" data-freq="136.250" data-label="Campinas / SBKP (136.250 MHz)"><td>Campinas Pátio</td><td>136.250 MHz</td><td>Stream Real</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="rule-group">
+              <div class="atc-log-header">
+                <h4>Status da Conexão VHF</h4>
+                <button id="btnClearAtcLog" class="btn btn-xs btn-ghost" type="button">Limpar</button>
+              </div>
+              <div id="atcRadioLog" class="atc-log-box">
+                <div class="atc-log-empty">Clique em Ligar Escuta VHF Real para ouvir as comunicações ao vivo em Brasília. Nota: em rádio real, há silêncio nos intervalos entre chamadas.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Aba 4: Regras & Filtros de Alerta -->
+        <div id="tab-rules" class="tab-content">
+          <div class="rules-container">
+            <div class="rule-group">
+              <h4>Tipos de Evento Monitorados</h4>
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleDivertFrom" checked />
+                <span>
+                  <strong>Alternando DE Brasília (SBBR → Outro)</strong>
+                  <small>Voos para SBBR que desistem após aproximação/espera e apontam para SBGO, SBCF, SBUL ou SBPJ.</small>
+                </span>
+              </label>
+
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleDivertTo" checked />
+                <span>
+                  <strong>Alternando PARA Brasília (Outro → SBBR)</strong>
+                  <small>Voos de outros destinos (ex.: SBGO, SBCF) que desviam para pousar em SBBR.</small>
+                </span>
+              </label>
+
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleGoAround" checked />
+                <span>
+                  <strong>Arremetida em SBBR (Go-Around)</strong>
+                  <small>Aeronave alinhada às pistas 11L/R ou 29L/R abaixo de 2.300 ft AGL que inicia subida rápida.</small>
+                </span>
+              </label>
+
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleHolding" checked />
+                <span>
+                  <strong>Órbita de Espera (Holding TMA SBBR)</strong>
+                  <small>Giro líquido ≥ 300° no mesmo sentido em circuito fechado entre 8 e 55 NM de Brasília.</small>
+                </span>
+              </label>
+            </div>
+
+            <div class="rule-group">
+              <h4>Áudio &amp; Notificações</h4>
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleSoundEnabled" checked />
+                <span>
+                  <strong>Sinal sonoro Web Audio (duplo tom ATC)</strong>
+                </span>
+              </label>
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleTtsEnabled" checked />
+                <span>
+                  <strong>Narração por Voz (pt-BR)</strong>
+                </span>
+              </label>
+              <label class="range-row">
+                <span>Volume do Alerta: <strong id="volumeValueLabel">80%</strong></span>
+                <input type="range" id="ruleVolume" min="0" max="100" value="80" />
+              </label>
+            </div>
+
+            <div class="rule-group">
+              <h4>Limiares Heurísticos</h4>
+              <label class="range-row">
+                <span>Altitude máxima p/ Go-Around (MSL): <strong id="goAroundAltLabel">5.800 ft</strong></span>
+                <input type="range" id="ruleGoAroundAlt" min="4500" max="7500" step="100" value="5800" />
+              </label>
+              <label class="range-row">
+                <span>Ângulo mínimo de Órbita: <strong id="holdingAngleLabel">300°</strong></span>
+                <input type="range" id="ruleHoldingAngle" min="220" max="350" step="10" value="300" />
+              </label>
+              <label class="range-row">
+                <span>Intervalo de Polling ADS-B: <strong id="pollIntervalLabel">8 s</strong></span>
+                <input type="range" id="rulePollInterval" min="5" max="30" step="1" value="8" />
+              </label>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script src="/app.js"></script>
+</body>
+</html>

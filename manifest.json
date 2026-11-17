@@ -1,0 +1,19 @@
+{
+  "name": "BSB Alternados Radar — Alerta SBBR",
+  "short_name": "BSB Alternados",
+  "description": "Monitoramento ao vivo de voos alternando em Brasília (SBBR), arremetidas e órbitas de espera via ADS-B e METAR.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070b14",
+  "theme_color": "#070b14",
+  "orientation": "any",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
