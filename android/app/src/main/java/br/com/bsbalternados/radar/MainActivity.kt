@@ -240,7 +240,7 @@ class MainActivity : AppCompatActivity() {
 
             val builder = NotificationCompat.Builder(this@MainActivity, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_radar)
-                .setContentTitle(title.ifBlank { "BSB Alternados Radar" })
+                .setContentTitle(title.ifBlank { "Flight on time" })
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)

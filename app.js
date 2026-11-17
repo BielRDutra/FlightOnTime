@@ -420,7 +420,7 @@
       this.playTone("DIVERT_FROM_SBBR");
       this.speak("Teste de alerta sonoro ativado. Radar Brasília monitorando voos alternando.");
       this.sendBrowserNotification(
-        "BSB Alternados Radar — Teste OK",
+        "Flight on time — Teste OK",
         "Alertas sonoros e notificações operacionais em Brasília (SBBR).",
         "bsb-test"
       );
@@ -2137,7 +2137,7 @@
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: `${this.freqDisplay} MHz • ${this.stationLabel}`,
-          artist: "BSB Alternados Radar (VHF Real)",
+          artist: "Flight on time (VHF Real)",
           album: "Escuta Aérea Brasil"
         });
         navigator.mediaSession.setActionHandler("play", () => this.start());

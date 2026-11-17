@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BSBAlternadosRadar"
+rootProject.name = "FlightOnTime"
 include(":app")

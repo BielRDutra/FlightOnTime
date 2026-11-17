@@ -1,4 +1,4 @@
-# BSB Alternados Radar — Alerta SBBR
+# Flight on time — Alerta SBBR
 
 Aplicativo Web / PWA de monitoramento aéreo em tempo real para a **TMA Brasília (`SBBR`)** e seus principais aeroportos alternados (`SBGO` Goiânia, `SBCF` Confins, `SBUL` Uberlândia e `SBPJ` Palmas), com alertas sonoros, visuais, por voz e notificações quando aeronaves alternam, arremetem ou entram em órbita de espera.
 
@@ -45,7 +45,7 @@ A pasta `android/` contém um aplicativo Android nativo em Kotlin que roda **100
 
 1. Faça o `git push` para o repositório no GitHub.
 2. Acesse a aba **Actions** do repositório no GitHub e abra o workflow **Build Android APK**.
-3. Quando concluir, baixe o artefato **`BSB-Alternados-Radar-APK`** na parte inferior da página.
+3. Quando concluir, baixe o artefato **`Flight-on-time-APK`** na parte inferior da página.
 4. Descompacte o `.zip`, transfira o arquivo `app-debug.apk` para o celular Android e instale (autorizando a instalação de fontes desconhecidas).
 
 ## Estrutura de Arquivos
