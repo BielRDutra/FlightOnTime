@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity() {
         acquireBackgroundWakeLock()
 
         webView = WebView(this)
+        webView.setBackgroundColor(android.graphics.Color.parseColor("#070b14"))
         setContentView(webView)
 
         val assetLoader = WebViewAssetLoader.Builder()

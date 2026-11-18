@@ -1646,3 +1646,422 @@ html, body {
   flex-direction: column;
   gap: 4px;
 }
+
+/* ============================================================================
+ * Página de Carregamento Inicial (Splash / Boot Screen Radar SBBR)
+ * ============================================================================ */
+.initial-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background:
+    radial-gradient(circle at 50% 35%, rgba(6, 182, 212, 0.14) 0%, rgba(11, 25, 44, 0.92) 45%, #070b14 100%);
+  background-color: var(--bg-deep);
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.45s ease, transform 0.45s ease;
+  overflow-y: auto;
+}
+
+.initial-loader.is-hiding {
+  opacity: 0;
+  transform: scale(1.02);
+  pointer-events: none;
+}
+
+.loader-grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(56, 189, 248, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.05) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: radial-gradient(circle at center, black 35%, transparent 85%);
+  -webkit-mask-image: radial-gradient(circle at center, black 35%, transparent 85%);
+  pointer-events: none;
+}
+
+.loader-card {
+  position: relative;
+  width: min(440px, 100%);
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 20px;
+  padding: 28px 24px 24px;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.75),
+    0 0 40px rgba(6, 182, 212, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+/* Escopo de Radar Animado */
+.loader-radar-scope {
+  position: relative;
+  width: 172px;
+  height: 172px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at center, rgba(6, 182, 212, 0.16) 0%, rgba(7, 17, 34, 0.94) 72%, #050a14 100%);
+  border: 2px solid rgba(6, 182, 212, 0.45);
+  box-shadow:
+    inset 0 0 28px rgba(6, 182, 212, 0.18),
+    0 0 24px rgba(6, 182, 212, 0.18);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+
+.loader-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px dashed rgba(56, 189, 248, 0.35);
+  pointer-events: none;
+}
+
+.loader-ring.ring-outer {
+  inset: 14px;
+}
+
+.loader-ring.ring-mid {
+  inset: 38px;
+  border-style: solid;
+  border-color: rgba(6, 182, 212, 0.32);
+}
+
+.loader-ring.ring-inner {
+  inset: 62px;
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.loader-axis {
+  position: absolute;
+  background: rgba(56, 189, 248, 0.16);
+  pointer-events: none;
+}
+
+.loader-axis-h {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  transform: translateY(-0.5px);
+}
+
+.loader-axis-v {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-0.5px);
+}
+
+/* Pistas paralelas de SBBR (11L/29R e 11R/29L) */
+.loader-runways {
+  position: absolute;
+  width: 48px;
+  height: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transform: rotate(-2deg);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.loader-runway {
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.85);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.65);
+}
+
+.loader-radar-sweep {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(6, 182, 212, 0.42) 0deg,
+    rgba(6, 182, 212, 0.14) 38deg,
+    rgba(6, 182, 212, 0) 85deg,
+    rgba(6, 182, 212, 0) 360deg
+  );
+  animation: radarSweepSpin 2.6s linear infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes radarSweepSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.loader-blip {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fbbf24;
+  box-shadow: 0 0 10px #fbbf24;
+  animation: blipPulse 2.6s ease-in-out infinite;
+  z-index: 3;
+}
+
+.loader-blip.blip-1 {
+  top: 24%;
+  right: 26%;
+  animation-delay: 0.2s;
+}
+
+.loader-blip.blip-2 {
+  bottom: 28%;
+  left: 22%;
+  background: #38bdf8;
+  box-shadow: 0 0 10px #38bdf8;
+  animation-delay: 1.1s;
+}
+
+.loader-blip.blip-3 {
+  top: 62%;
+  right: 20%;
+  background: #ef4444;
+  box-shadow: 0 0 10px #ef4444;
+  animation-delay: 1.85s;
+}
+
+@keyframes blipPulse {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.3);
+  }
+}
+
+.loader-center-plane {
+  position: relative;
+  z-index: 4;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(7, 11, 20, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #f8fafc;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 14px rgba(6, 182, 212, 0.35);
+}
+
+/* Identidade Visual */
+.loader-brand {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.loader-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--cyan);
+}
+
+.loader-title {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.loader-subtitle {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+/* Progresso e Status */
+.loader-progress-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.loader-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.76rem;
+}
+
+.loader-status-text {
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loader-percent {
+  font-family: var(--font-mono);
+  color: var(--cyan);
+  font-size: 0.82rem;
+  flex-shrink: 0;
+}
+
+.loader-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.85);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.loader-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0284c7, #06b6d4, #38bdf8);
+  box-shadow: 0 0 12px rgba(6, 182, 212, 0.55);
+  transition: width 0.35s ease;
+}
+
+/* Checklist de Etapas */
+.loader-steps {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.loader-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(7, 11, 20, 0.65);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.76rem;
+  transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+
+.loader-step .step-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-dim);
+}
+
+.loader-step .step-label {
+  flex: 1;
+  color: var(--text-muted);
+  min-width: 0;
+}
+
+.loader-step .step-badge {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+  background: rgba(100, 116, 139, 0.16);
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.loader-step.active {
+  border-color: rgba(6, 182, 212, 0.45);
+  background: rgba(6, 182, 212, 0.08);
+}
+
+.loader-step.active .step-dot {
+  background: var(--cyan);
+  box-shadow: 0 0 8px var(--cyan);
+}
+
+.loader-step.active .step-label {
+  color: var(--text-main);
+}
+
+.loader-step.active .step-badge {
+  background: var(--cyan-soft);
+  color: var(--cyan);
+}
+
+.loader-step.done {
+  border-color: rgba(16, 185, 129, 0.38);
+  background: rgba(16, 185, 129, 0.07);
+}
+
+.loader-step.done .step-dot {
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+}
+
+.loader-step.done .step-label {
+  color: #d1fae5;
+}
+
+.loader-step.done .step-badge {
+  background: var(--green-soft);
+  color: #34d399;
+}
+
+@media (max-width: 560px) {
+  .loader-card {
+    padding: 22px 16px 18px;
+    gap: 16px;
+  }
+
+  .loader-radar-scope {
+    width: 144px;
+    height: 144px;
+  }
+
+  .loader-ring.ring-outer { inset: 12px; }
+  .loader-ring.ring-mid { inset: 32px; }
+  .loader-ring.ring-inner { inset: 52px; }
+
+  .loader-title {
+    font-size: 1.25rem;
+  }
+
+  .loader-step {
+    padding: 8px 10px;
+    font-size: 0.72rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader-radar-sweep,
+  .loader-blip {
+    animation: none;
+  }
+
+  .initial-loader,
+  .loader-progress-fill {
+    transition: none;
+  }
+}

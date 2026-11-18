@@ -16,6 +16,67 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <!-- Página de Carregamento Inicial (Splash / Boot Screen Radar SBBR) -->
+  <div id="initialLoader" class="initial-loader" role="status" aria-live="polite" aria-label="Carregando radar Flight on time">
+    <div class="loader-grid-bg" aria-hidden="true"></div>
+    <div class="loader-card">
+      <div class="loader-radar-scope" aria-hidden="true">
+        <span class="loader-ring ring-outer"></span>
+        <span class="loader-ring ring-mid"></span>
+        <span class="loader-ring ring-inner"></span>
+        <span class="loader-axis loader-axis-h"></span>
+        <span class="loader-axis loader-axis-v"></span>
+        <div class="loader-runways">
+          <span class="loader-runway rwy-north"></span>
+          <span class="loader-runway rwy-south"></span>
+        </div>
+        <div class="loader-radar-sweep"></div>
+        <span class="loader-blip blip-1"></span>
+        <span class="loader-blip blip-2"></span>
+        <span class="loader-blip blip-3"></span>
+        <div class="loader-center-plane">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
+            <path d="M12 2c-.8 0-1.3.9-1.3 2.1v4.4L3.2 13v2l7.5-2.2v4.6l-2.3 1.7v1.5L12 19.6l3.6 1v-1.5l-2.3-1.7v-4.6L20.8 15v-2l-7.5-4.5V4.1C13.3 2.9 12.8 2 12 2z" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="loader-brand">
+        <div class="loader-kicker">ATC • RADAR TMA BRASÍLIA</div>
+        <h2 class="loader-title">Flight on time <span class="icao-pill">SBBR</span></h2>
+        <p class="loader-subtitle">Monitoramento TMA Brasília &amp; Aeroportos Alternados</p>
+      </div>
+
+      <div class="loader-progress-wrap">
+        <div class="loader-progress-meta">
+          <span id="loaderStatusText" class="loader-status-text">Inicializando sistemas do radar...</span>
+          <strong id="loaderPercent" class="loader-percent">0%</strong>
+        </div>
+        <div class="loader-progress-track">
+          <div id="loaderProgressFill" class="loader-progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="loader-steps" aria-label="Etapas de inicialização">
+        <div id="step-map" class="loader-step active">
+          <span class="step-dot"></span>
+          <span class="step-label">Motor cartográfico &amp; anéis TMA SBBR</span>
+          <span class="step-badge">ATIVO</span>
+        </div>
+        <div id="step-adsb" class="loader-step pending">
+          <span class="step-dot"></span>
+          <span class="step-label">Telemetria ADS-B em tempo real (250 NM)</span>
+          <span class="step-badge">AGUARDANDO</span>
+        </div>
+        <div id="step-metar" class="loader-step pending">
+          <span class="step-dot"></span>
+          <span class="step-label">Boletins METAR (SBBR, SBGO, SBCF, SBUL, SBPJ)</span>
+          <span class="step-badge">AGUARDANDO</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="app-shell">
     <!-- Cabeçalho ATC / CCO -->
     <header class="topbar">

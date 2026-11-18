@@ -2224,15 +2224,108 @@
       this.apkPollTimer = null;
       this.lastMetarFetch = 0;
 
+      this._bootStartedAt = Date.now();
+      this._initialBootDone = false;
+      this._loaderDismissed = false;
+      this._bootSafetyTimer = null;
+      this._bootProgress = 0;
+
       this.dispatcher = new AlertDispatcher(() => this.settings);
       this.tracker = new FlightTrackerEngine(() => this.settings);
       this.sim = new SimulationEngine();
       this.radar = new RadarMapController((fl) => this.selectFlight(fl));
       this.atcRadio = new AtcRadioController(() => this.dispatcher);
 
+      this._updateInitialLoader(35, "Sintonizando tráfego ADS-B na TMA Brasília...", {
+        "step-map": "done",
+        "step-adsb": "active",
+        "step-metar": "pending"
+      });
+      this._bootSafetyTimer = setTimeout(() => {
+        if (!this._loaderDismissed) {
+          this._updateInitialLoader(100, "Radar SBBR operacional!", {
+            "step-map": "done",
+            "step-adsb": "done",
+            "step-metar": "done"
+          });
+          this._dismissInitialLoader();
+        }
+      }, 3800);
+
       this._bindUI();
       this._registerSW();
       this.startLiveMode();
+    }
+
+    _updateInitialLoader(percent, statusText, stepStates) {
+      const nextPct = Math.max(this._bootProgress || 0, Math.min(100, Math.round(percent)));
+      this._bootProgress = nextPct;
+
+      const fillEl = document.getElementById("loaderProgressFill");
+      const pctEl = document.getElementById("loaderPercent");
+      const statusEl = document.getElementById("loaderStatusText");
+
+      if (fillEl) fillEl.style.width = `${nextPct}%`;
+      if (pctEl) pctEl.textContent = `${nextPct}%`;
+      if (statusEl && statusText) statusEl.textContent = statusText;
+
+      if (stepStates) {
+        const badgeLabels = {
+          done: "CONCLUÍDO",
+          active: "ATIVO",
+          pending: "AGUARDANDO"
+        };
+        Object.entries(stepStates).forEach(([stepId, state]) => {
+          const stepEl = document.getElementById(stepId);
+          if (!stepEl) return;
+          stepEl.classList.remove("pending", "active", "done");
+          stepEl.classList.add(state);
+          const badgeEl = stepEl.querySelector(".step-badge");
+          if (badgeEl && badgeLabels[state]) {
+            badgeEl.textContent = badgeLabels[state];
+          }
+        });
+      }
+    }
+
+    _finishInitialBoot() {
+      if (this._loaderDismissed) return;
+      this._updateInitialLoader(100, "Radar SBBR operacional!", {
+        "step-map": "done",
+        "step-adsb": "done",
+        "step-metar": "done"
+      });
+      const elapsed = Date.now() - this._bootStartedAt;
+      const remaining = Math.max(0, 1200 - elapsed);
+      setTimeout(() => {
+        this._dismissInitialLoader();
+      }, remaining);
+    }
+
+    _dismissInitialLoader() {
+      if (this._loaderDismissed) return;
+      this._loaderDismissed = true;
+      if (this._bootSafetyTimer) {
+        clearTimeout(this._bootSafetyTimer);
+        this._bootSafetyTimer = null;
+      }
+
+      const loader = document.getElementById("initialLoader");
+      if (!loader) return;
+
+      if (this.radar && this.radar.map && typeof this.radar.map.invalidateSize === "function") {
+        this.radar.map.invalidateSize();
+      } else if (this.radar && this.radar.useCanvas) {
+        this.radar.renderCanvas();
+      }
+
+      loader.classList.add("is-hiding");
+      setTimeout(() => {
+        loader.classList.add("hidden");
+        if (this.radar && this.radar.map && typeof this.radar.map.invalidateSize === "function") {
+          this.radar.map.invalidateSize();
+        }
+      }, 460);
     }
 
     _registerSW() {
@@ -2487,8 +2580,48 @@
       document.getElementById("btnSimLabel").textContent = "Simular Cenário de Alternados";
 
       this.setSourceIndicator("Conectando ADS-B...", "live");
-      this.pollLiveOnce();
-      this.fetchMetarLive();
+      if (!this._initialBootDone) {
+        this._initialBootDone = true;
+        let adsbFinished = false;
+        let metarFinished = false;
+
+        const adsbPromise = this.pollLiveOnce().finally(() => {
+          adsbFinished = true;
+          if (!this._loaderDismissed) {
+            const pct = metarFinished ? 100 : 75;
+            const msg = metarFinished
+              ? "Radar SBBR operacional!"
+              : "Carregando boletins METAR de Brasília e alternados...";
+            this._updateInitialLoader(pct, msg, {
+              "step-map": "done",
+              "step-adsb": "done",
+              "step-metar": metarFinished ? "done" : "active"
+            });
+          }
+        });
+
+        const metarPromise = this.fetchMetarLive().finally(() => {
+          metarFinished = true;
+          if (!this._loaderDismissed) {
+            const pct = adsbFinished ? 100 : 65;
+            const msg = adsbFinished
+              ? "Radar SBBR operacional!"
+              : "Finalizando telemetria ADS-B na TMA Brasília...";
+            this._updateInitialLoader(pct, msg, {
+              "step-map": "done",
+              "step-adsb": adsbFinished ? "done" : "active",
+              "step-metar": "done"
+            });
+          }
+        });
+
+        Promise.allSettled([adsbPromise, metarPromise]).then(() => {
+          this._finishInitialBoot();
+        });
+      } else {
+        this.pollLiveOnce();
+        this.fetchMetarLive();
+      }
       this._scheduleLivePolling();
     }
 
