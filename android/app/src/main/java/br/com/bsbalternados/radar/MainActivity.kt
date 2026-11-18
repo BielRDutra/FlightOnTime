@@ -252,5 +252,19 @@ class MainActivity : AppCompatActivity() {
             NotificationManagerCompat.from(this@MainActivity)
                 .notify(notifCounter.incrementAndGet(), builder.build())
         }
+
+        @JavascriptInterface
+        fun setKeepScreenOn(enabled: Boolean) {
+            runOnUiThread {
+                if (enabled) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                if (::webView.isInitialized) {
+                    webView.keepScreenOn = enabled
+                }
+            }
+        }
     }
 }

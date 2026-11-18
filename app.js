@@ -2208,6 +2208,7 @@
         enableHolding: true,
         soundEnabled: true,
         ttsEnabled: true,
+        keepScreenOn: this._loadKeepScreenOnPref(),
         volume: 80,
         goAroundAlt: 5800,
         holdingAngle: 300,
@@ -2223,6 +2224,7 @@
       this.simTimer = null;
       this.apkPollTimer = null;
       this.lastMetarFetch = 0;
+      this._screenWakeLock = null;
 
       this._bootStartedAt = Date.now();
       this._initialBootDone = false;
@@ -2326,6 +2328,86 @@
           this.radar.map.invalidateSize();
         }
       }, 460);
+    }
+
+    _loadKeepScreenOnPref() {
+      try {
+        return localStorage.getItem("bsb_keep_screen_on") === "1";
+      } catch (_err) {
+        return false;
+      }
+    }
+
+    _saveKeepScreenOnPref(enabled) {
+      try {
+        localStorage.setItem("bsb_keep_screen_on", enabled ? "1" : "0");
+      } catch (_err) {
+        // Ignora erro caso armazenamento local esteja indisponível
+      }
+    }
+
+    async setKeepScreenOn(enabled) {
+      const active = Boolean(enabled);
+      this.settings.keepScreenOn = active;
+      this._saveKeepScreenOnPref(active);
+
+      const keepScreenEl = document.getElementById("ruleKeepScreenOn");
+      if (keepScreenEl) {
+        keepScreenEl.checked = active;
+      }
+
+      const hintEl = document.getElementById("keepScreenOnHint");
+      const defaultHint = "Evita que a tela do celular apague ou bloqueie durante o monitoramento do radar.";
+      const activeHint = "Ativo: a tela do dispositivo permanecerá acesa durante o monitoramento.";
+      const unsupportedHint = "Navegador sem suporte a Wake Lock (use Chrome/Edge ou o App Android).";
+
+      if (window.AndroidBridge && typeof window.AndroidBridge.setKeepScreenOn === "function") {
+        try {
+          window.AndroidBridge.setKeepScreenOn(active);
+        } catch (_err) {
+          // Ignora falha na ponte nativa Android
+        }
+        if (hintEl) hintEl.textContent = active ? activeHint : defaultHint;
+        return;
+      }
+
+      if (active) {
+        if (!("wakeLock" in navigator) || !navigator.wakeLock || typeof navigator.wakeLock.request !== "function") {
+          if (hintEl) hintEl.textContent = unsupportedHint;
+          return;
+        }
+        if (!this._screenWakeLock) {
+          try {
+            const lock = await navigator.wakeLock.request("screen");
+            if (!this.settings.keepScreenOn) {
+              try { await lock.release(); } catch (_e) {}
+              return;
+            }
+            this._screenWakeLock = lock;
+            lock.addEventListener("release", () => {
+              if (this._screenWakeLock === lock) {
+                this._screenWakeLock = null;
+              }
+            });
+            if (hintEl) hintEl.textContent = activeHint;
+          } catch (_err) {
+            this._screenWakeLock = null;
+            if (hintEl) hintEl.textContent = "Toque na tela para manter ativa ou verifique a economia de bateria.";
+          }
+        } else if (hintEl) {
+          hintEl.textContent = activeHint;
+        }
+      } else {
+        if (this._screenWakeLock) {
+          try {
+            await this._screenWakeLock.release();
+          } catch (_err) {
+            // Ignora erro caso o Wake Lock já tenha sido liberado pelo navegador
+          }
+          this._screenWakeLock = null;
+        }
+        if (hintEl) hintEl.textContent = defaultHint;
+      }
     }
 
     _registerSW() {
@@ -2534,6 +2616,36 @@
       bindCheck("ruleHolding", "enableHolding");
       bindCheck("ruleSoundEnabled", "soundEnabled");
       bindCheck("ruleTtsEnabled", "ttsEnabled");
+
+      const keepScreenEl = document.getElementById("ruleKeepScreenOn");
+      if (keepScreenEl) {
+        keepScreenEl.checked = Boolean(this.settings.keepScreenOn);
+        keepScreenEl.addEventListener("change", () => {
+          this.setKeepScreenOn(keepScreenEl.checked);
+        });
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && this.settings.keepScreenOn) {
+          this.setKeepScreenOn(true);
+        }
+      });
+
+      const reacquireOnGesture = () => {
+        if (
+          this.settings.keepScreenOn &&
+          !(window.AndroidBridge && typeof window.AndroidBridge.setKeepScreenOn === "function") &&
+          !this._screenWakeLock
+        ) {
+          this.setKeepScreenOn(true);
+        }
+      };
+      document.addEventListener("click", reacquireOnGesture, { passive: true });
+      document.addEventListener("touchstart", reacquireOnGesture, { passive: true });
+
+      if (this.settings.keepScreenOn) {
+        this.setKeepScreenOn(true);
+      }
 
       document.getElementById("ruleVolume").addEventListener("input", (e) => {
         this.settings.volume = Number(e.target.value);
