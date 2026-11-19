@@ -1811,20 +1811,82 @@
       this.isDucked = false;
       this.duckTimer = null;
       this.customUrl = "";
-      this.usingProxyFallback = false;
+      this.usingDirectFallback = false;
       this.streamStateText = "Áudio real VHF em segundo plano desligado";
       this.latestMetar = null;
       this.latestFlights = [];
       this.latestAlerts = [];
       this.logs = [];
 
+      // Estado VHF Pro: DSP, Squelch, Analisador, Buffer 15s, Scanner & Saúde
+      this.dspFilterEnabled = true;
+      this.agcEnabled = true;
+      this.autoReconnect = true;
+      this.squelchLevel = 8; // 0..45 (%)
+      this.scanScope = "bsb";
+      this.scannerActive = false;
+      this.isModulating = false;
+      this.isReplaying = false;
+      this.lastTxTimestamp = null;
+      this.txStartTs = null;
+      this.lastSignalTs = 0;
+      this.waitingSinceTs = null;
+      this.scanLastSwitchTs = 0;
+      this.stationHealth = {};
+      this._lastHudSyncTs = 0;
+      this._lastSpectrumBars = new Array(28).fill(0);
+
+      // Web Audio DSP Nodes (inicializados sob demanda em start())
+      this.audioCtx = null;
+      this.graphInitialized = false;
+      this.mediaSource = null;
+      this.hpFilter = null;
+      this.presenceFilter = null;
+      this.lpFilter = null;
+      this.agcNode = null;
+      this.squelchGainNode = null;
+      this.masterGainNode = null;
+      this.analyserNode = null;
+      this.captureNode = null;
+      this.silentSinkGain = null;
+      this.replaySource = null;
+      this.replayGainNode = null;
+
+      // Buffer circular PCM (15s)
+      this.ringSampleRate = 44100;
+      this.ringMaxSamples = this.ringSampleRate * 15;
+      this.ringBuffer = null;
+      this.ringWritePos = 0;
+      this.ringFilled = 0;
+
+      // Loops
+      this.rafId = null;
+      this.watchdogTimer = null;
+      this.scannerTimer = null;
+
       this.audioEl = document.getElementById("atcStreamAudio");
+      this.directAudioEl = typeof Audio !== "undefined" ? new Audio() : null;
       this.ytContainer = document.getElementById("atcYtContainer");
       this.ytIframe = null;
+      this.canvasEl = document.getElementById("atcSpectrumCanvas");
 
       this._bindControls();
       this._bindAudioEvents();
       this._syncUI();
+      this._drawIdleSpectrum();
+      this.checkStationsHealth(false);
+    }
+
+    _isHttpOrigin() {
+      return (
+        typeof window !== "undefined" &&
+        window.location &&
+        (window.location.protocol === "http:" || window.location.protocol === "https:")
+      );
+    }
+
+    _activeAudioElement() {
+      return this.usingDirectFallback && this.directAudioEl ? this.directAudioEl : this.audioEl;
     }
 
     _bindControls() {
@@ -1835,6 +1897,17 @@
       const urlInput = document.getElementById("atcCustomUrl");
       const btnClearLog = document.getElementById("btnClearAtcLog");
 
+      const btnReplay = document.getElementById("btnAtcReplay15");
+      const btnSaveWav = document.getElementById("btnAtcSaveWav");
+      const btnScanner = document.getElementById("btnAtcScanner");
+      const btnDspFilter = document.getElementById("btnAtcDspFilter");
+      const btnAgc = document.getElementById("btnAtcAgc");
+      const btnAutoReconnect = document.getElementById("btnAtcAutoReconnect");
+      const squelchSlider = document.getElementById("atcSquelchSlider");
+      const squelchLabel = document.getElementById("atcSquelchValueLabel");
+      const scanScopeSelect = document.getElementById("atcScanScopeSelect");
+      const btnCheckHealth = document.getElementById("btnCheckAtcHealth");
+
       if (btnBg) btnBg.addEventListener("click", () => this.toggle());
       if (btnMain) btnMain.addEventListener("click", () => this.toggle());
 
@@ -1844,12 +1917,66 @@
         });
       }
 
+      if (btnReplay) {
+        btnReplay.addEventListener("click", () => this.playInstantReplay(15));
+      }
+      if (btnSaveWav) {
+        btnSaveWav.addEventListener("click", () => this.exportLastClipWav(15));
+      }
+      if (btnScanner) {
+        btnScanner.addEventListener("click", () => this.toggleScanner());
+      }
+      if (btnDspFilter) {
+        btnDspFilter.addEventListener("click", () => {
+          this.dspFilterEnabled = !this.dspFilterEnabled;
+          btnDspFilter.classList.toggle("active", this.dspFilterEnabled);
+          this._applyDspParams();
+          this._appendLog("DSP", `Filtro de clareza vocal (300–3.4 kHz) ${this.dspFilterEnabled ? "ativado" : "desativado"}.`);
+        });
+      }
+      if (btnAgc) {
+        btnAgc.addEventListener("click", () => {
+          this.agcEnabled = !this.agcEnabled;
+          btnAgc.classList.toggle("active", this.agcEnabled);
+          this._applyDspParams();
+          this._appendLog("AGC", `Ganho automático (AGC) ${this.agcEnabled ? "ativado" : "desativado"}.`);
+        });
+      }
+      if (btnAutoReconnect) {
+        btnAutoReconnect.addEventListener("click", () => {
+          this.autoReconnect = !this.autoReconnect;
+          btnAutoReconnect.classList.toggle("active", this.autoReconnect);
+        });
+      }
+      if (squelchSlider) {
+        squelchSlider.addEventListener("input", (e) => {
+          this.squelchLevel = Number(e.target.value) || 0;
+          if (squelchLabel) squelchLabel.textContent = `${this.squelchLevel}%`;
+          if (this.squelchLevel === 0 && this.squelchGainNode && this.audioCtx) {
+            this.squelchGainNode.gain.setTargetAtTime(1.0, this.audioCtx.currentTime, 0.04);
+          }
+        });
+      }
+      if (scanScopeSelect) {
+        scanScopeSelect.addEventListener("change", (e) => {
+          this.scanScope = e.target.value || "bsb";
+          this._syncUI();
+        });
+      }
+      if (btnCheckHealth) {
+        btnCheckHealth.addEventListener("click", () => this.checkStationsHealth(true));
+      }
+
       document.querySelectorAll(".atc-channel-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
           const ch = btn.dataset.channel;
           const preset = REAL_ATC_CHANNELS[ch];
           const freq = preset ? preset.freq : (btn.dataset.freq || "STREAM");
           const label = preset ? preset.label : "Stream Externo";
+          if (this.scannerActive) {
+            this.scannerActive = false;
+            this._stopScannerTimer();
+          }
           this.selectChannel(ch, freq, label);
           if (ch !== "CUSTOM_STREAM" && !this.isPlaying) {
             this.start();
@@ -1861,6 +1988,10 @@
         btnPlayUrl.addEventListener("click", () => {
           const rawUrl = urlInput.value.trim();
           if (!rawUrl) return;
+          if (this.scannerActive) {
+            this.scannerActive = false;
+            this._stopScannerTimer();
+          }
           this.playCustomStream(rawUrl);
         });
       }
@@ -1871,6 +2002,10 @@
           const preset = REAL_ATC_CHANNELS[ch];
           const freq = preset ? preset.freq : (row.dataset.freq || "128.500");
           const label = preset ? preset.label : (row.dataset.label || "Frequência VHF");
+          if (this.scannerActive) {
+            this.scannerActive = false;
+            this._stopScannerTimer();
+          }
           this.selectChannel(ch, freq, label);
           if (!this.isPlaying) {
             this.start();
@@ -1883,37 +2018,641 @@
       }
     }
 
-    _bindAudioEvents() {
-      if (!this.audioEl || typeof this.audioEl.addEventListener !== "function") return;
+    _attachElementHandlers(el, isDirectFallback) {
+      if (!el || typeof el.addEventListener !== "function") return;
 
-      this.audioEl.addEventListener("playing", () => {
+      el.addEventListener("playing", () => {
         if (!this.isPlaying) return;
+        if (isDirectFallback !== this.usingDirectFallback) return;
+        this.waitingSinceTs = null;
         this.streamStateText = `Ouvindo voz real VHF (${this.freqDisplay} MHz)`;
-        this._appendLog(`${this.freqDisplay} MHz`, `Áudio VHF ao vivo conectado (${this.usingProxyFallback ? "via proxy local" : "stream direto"}).`);
+        this._appendLog(
+          `${this.freqDisplay} MHz`,
+          `Áudio VHF ao vivo conectado (${isDirectFallback ? "stream direto" : "proxy DSP ativo"}).`
+        );
         this._syncUI();
       });
 
-      this.audioEl.addEventListener("waiting", () => {
+      el.addEventListener("waiting", () => {
         if (!this.isPlaying) return;
+        if (isDirectFallback !== this.usingDirectFallback) return;
+        if (!this.waitingSinceTs) this.waitingSinceTs = Date.now();
         this.streamStateText = `Conectando ao receptor ${this.freqDisplay} MHz...`;
         this._syncUI();
       });
 
-      this.audioEl.addEventListener("error", () => {
+      el.addEventListener("stalled", () => {
         if (!this.isPlaying) return;
+        if (isDirectFallback !== this.usingDirectFallback) return;
+        if (!this.waitingSinceTs) this.waitingSinceTs = Date.now();
+      });
+
+      el.addEventListener("timeupdate", () => {
+        if (this.isPlaying && isDirectFallback === this.usingDirectFallback) {
+          this.waitingSinceTs = null;
+        }
+      });
+
+      el.addEventListener("error", () => {
+        if (!this.isPlaying) return;
+        if (isDirectFallback !== this.usingDirectFallback) return;
         const preset = REAL_ATC_CHANNELS[this.channel];
-        if (preset && !this.usingProxyFallback) {
-          this.usingProxyFallback = true;
-          this._appendLog(`${this.freqDisplay} MHz`, "Alternando conexão para o proxy local /api/atc-stream...");
-          this.audioEl.src = preset.proxyUrl;
-          this.audioEl.volume = this._effectiveFraction();
-          this.audioEl.play().catch(() => {});
+        if (preset && !isDirectFallback && this.directAudioEl) {
+          this.usingDirectFallback = true;
+          this.waitingSinceTs = Date.now();
+          this._appendLog(`${this.freqDisplay} MHz`, "Alternando conexão para stream direto de contingência...");
+          this.directAudioEl.src = preset.directUrl;
+          this.directAudioEl.volume = this._effectiveFraction();
+          this.directAudioEl.play().catch(() => {});
           return;
         }
+        this.waitingSinceTs = this.waitingSinceTs || Date.now();
         this.streamStateText = "Falha ao conectar no receptor VHF selecionado";
-        this._appendLog("ERRO", "Stream indisponível no momento. Tente outra frequência de Brasília ou São Paulo.");
+        this._appendLog("ERRO", "Stream indisponível no momento. Tentando ou escolha outro canal.");
         this._syncUI();
       });
+    }
+
+    _bindAudioEvents() {
+      this._attachElementHandlers(this.audioEl, false);
+      this._attachElementHandlers(this.directAudioEl, true);
+    }
+
+    _initAudioGraph() {
+      if (this.graphInitialized) {
+        if (this.audioCtx && this.audioCtx.state === "suspended") {
+          this.audioCtx.resume().catch(() => {});
+        }
+        return true;
+      }
+      if (!this.audioEl || typeof window === "undefined") return false;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return false;
+
+      try {
+        this.audioCtx = new AudioCtx();
+        if (this.audioCtx.state === "suspended") {
+          this.audioCtx.resume().catch(() => {});
+        }
+
+        this.mediaSource = this.audioCtx.createMediaElementSource(this.audioEl);
+        this.hpFilter = this.audioCtx.createBiquadFilter();
+        this.hpFilter.type = "highpass";
+
+        this.presenceFilter = this.audioCtx.createBiquadFilter();
+        this.presenceFilter.type = "peaking";
+        this.presenceFilter.frequency.value = 1850;
+        this.presenceFilter.Q.value = 1.0;
+
+        this.lpFilter = this.audioCtx.createBiquadFilter();
+        this.lpFilter.type = "lowpass";
+
+        this.agcNode = this.audioCtx.createDynamicsCompressor();
+        this.agcNode.knee.value = 12;
+        this.agcNode.attack.value = 0.008;
+        this.agcNode.release.value = 0.22;
+
+        this.squelchGainNode = this.audioCtx.createGain();
+        this.squelchGainNode.gain.value = 1.0;
+
+        this.masterGainNode = this.audioCtx.createGain();
+        this.masterGainNode.gain.value = this._effectiveFraction();
+
+        this.analyserNode = this.audioCtx.createAnalyser();
+        this.analyserNode.fftSize = 256;
+        this.analyserNode.smoothingTimeConstant = 0.72;
+
+        // Buffer circular de 15 segundos conectado após o DSP/AGC (sem duplicar som)
+        this.ringSampleRate = this.audioCtx.sampleRate || 44100;
+        this.ringMaxSamples = this.ringSampleRate * 15;
+        this.ringBuffer = new Float32Array(this.ringMaxSamples);
+        this.ringWritePos = 0;
+        this.ringFilled = 0;
+
+        this.mediaSource.connect(this.hpFilter);
+        this.hpFilter.connect(this.presenceFilter);
+        this.presenceFilter.connect(this.lpFilter);
+        this.lpFilter.connect(this.agcNode);
+        this.agcNode.connect(this.squelchGainNode);
+        this.squelchGainNode.connect(this.masterGainNode);
+        this.masterGainNode.connect(this.analyserNode);
+        this.analyserNode.connect(this.audioCtx.destination);
+
+        if (typeof this.audioCtx.createScriptProcessor === "function") {
+          this.captureNode = this.audioCtx.createScriptProcessor(2048, 1, 1);
+          this.silentSinkGain = this.audioCtx.createGain();
+          this.silentSinkGain.gain.value = 0;
+          this.captureNode.onaudioprocess = (ev) => {
+            if (!this.isPlaying || this.isReplaying || this.usingDirectFallback) return;
+            const input = ev.inputBuffer.getChannelData(0);
+            this._pushRingSamples(input);
+          };
+          this.agcNode.connect(this.captureNode);
+          this.captureNode.connect(this.silentSinkGain);
+          this.silentSinkGain.connect(this.audioCtx.destination);
+        }
+
+        // Quando Web Audio controla o ganho no masterGainNode, mantém o element em 1.0
+        this.audioEl.volume = 1.0;
+        this.graphInitialized = true;
+        this._applyDspParams();
+        return true;
+      } catch (_err) {
+        this.graphInitialized = false;
+        return false;
+      }
+    }
+
+    _applyDspParams() {
+      if (!this.graphInitialized || !this.audioCtx) return;
+      const t = this.audioCtx.currentTime;
+      if (this.hpFilter) {
+        this.hpFilter.frequency.setTargetAtTime(this.dspFilterEnabled ? 300 : 20, t, 0.03);
+      }
+      if (this.presenceFilter) {
+        this.presenceFilter.gain.setTargetAtTime(this.dspFilterEnabled ? 4.5 : 0, t, 0.03);
+      }
+      if (this.lpFilter) {
+        this.lpFilter.frequency.setTargetAtTime(this.dspFilterEnabled ? 3400 : 18000, t, 0.03);
+      }
+      if (this.agcNode) {
+        this.agcNode.threshold.setTargetAtTime(this.agcEnabled ? -34 : 0, t, 0.03);
+        this.agcNode.ratio.setTargetAtTime(this.agcEnabled ? 8 : 1, t, 0.03);
+      }
+    }
+
+    _pushRingSamples(chunk) {
+      if (!this.ringBuffer || !chunk || !chunk.length) return;
+      const len = this.ringMaxSamples;
+      let pos = this.ringWritePos;
+      for (let i = 0; i < chunk.length; i++) {
+        this.ringBuffer[pos] = chunk[i];
+        pos += 1;
+        if (pos >= len) pos = 0;
+      }
+      this.ringWritePos = pos;
+      this.ringFilled = Math.min(len, this.ringFilled + chunk.length);
+    }
+
+    _extractRecentSamples(seconds = 15) {
+      if (!this.ringBuffer || this.ringFilled === 0) return new Float32Array(0);
+      const count = Math.min(this.ringFilled, Math.floor(seconds * this.ringSampleRate));
+      const out = new Float32Array(count);
+      const len = this.ringMaxSamples;
+      let readPos = (this.ringWritePos - count + len) % len;
+      for (let i = 0; i < count; i++) {
+        out[i] = this.ringBuffer[readPos];
+        readPos += 1;
+        if (readPos >= len) readPos = 0;
+      }
+      return out;
+    }
+
+    _stopReplay() {
+      if (this.replaySource) {
+        try {
+          this.replaySource.onended = null;
+          this.replaySource.stop();
+          this.replaySource.disconnect();
+        } catch (_e) {
+          // Ignora caso já encerrado
+        }
+        this.replaySource = null;
+      }
+      if (this.replayGainNode) {
+        try {
+          this.replayGainNode.disconnect();
+        } catch (_e) {
+          // Ignora
+        }
+        this.replayGainNode = null;
+      }
+      this.isReplaying = false;
+      this._applyEffectiveVolume();
+      this._syncUI();
+    }
+
+    playInstantReplay(seconds = 15) {
+      if (this.isReplaying) {
+        this._stopReplay();
+        this._appendLog("REPLAY", "Replay encerrado; retornando ao áudio ao vivo.");
+        return;
+      }
+
+      if (!this.graphInitialized && !this._initAudioGraph()) {
+        this._appendLog("REPLAY", "Ligue a escuta VHF primeiro para carregar o buffer de 15s.");
+        return;
+      }
+
+      const samples = this._extractRecentSamples(seconds);
+      if (samples.length < this.ringSampleRate * 0.5) {
+        this._appendLog("REPLAY", "Buffer ainda vazio — deixe a escuta ligada alguns segundos para gravar.");
+        return;
+      }
+
+      if (this.audioCtx.state === "suspended") {
+        this.audioCtx.resume().catch(() => {});
+      }
+
+      const buffer = this.audioCtx.createBuffer(1, samples.length, this.ringSampleRate);
+      buffer.copyToChannel(samples, 0);
+
+      const src = this.audioCtx.createBufferSource();
+      src.buffer = buffer;
+
+      const rGain = this.audioCtx.createGain();
+      rGain.gain.value = Math.max(0.25, this._effectiveFraction());
+
+      this.isReplaying = true;
+      this.replaySource = src;
+      this.replayGainNode = rGain;
+      this._applyEffectiveVolume();
+
+      src.connect(rGain);
+      rGain.connect(this.analyserNode);
+
+      const durSec = (samples.length / this.ringSampleRate).toFixed(1);
+      this._appendLog("REPLAY", `Reproduzindo os últimos ${durSec}s de fonia captados...`);
+      this._startMeterLoop();
+      this._syncUI();
+
+      src.onended = () => {
+        if (this.replaySource === src) {
+          this._stopReplay();
+        }
+      };
+      src.start();
+    }
+
+    exportLastClipWav(seconds = 15) {
+      const samples = this._extractRecentSamples(seconds);
+      if (!samples.length) {
+        this._appendLog("WAV", "Nenhum áudio gravado no buffer ainda para exportar.");
+        return;
+      }
+
+      const numSamples = samples.length;
+      const buffer = new ArrayBuffer(44 + numSamples * 2);
+      const view = new DataView(buffer);
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) {
+          view.setUint8(offset + i, str.charCodeAt(i));
+        }
+      };
+
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + numSamples * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true); // PCM
+      view.setUint16(20, 1, true); // Mono
+      view.setUint16(22, 1, true);
+      view.setUint32(24, this.ringSampleRate, true);
+      view.setUint32(28, this.ringSampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, numSamples * 2, true);
+
+      let offset = 44;
+      for (let i = 0; i < numSamples; i++) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        offset += 2;
+      }
+
+      const blob = new Blob([view], { type: "audio/wav" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `fonia-${this.channel}-${Date.now()}.wav`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      this._appendLog("WAV", `Trecho de ${(numSamples / this.ringSampleRate).toFixed(1)}s salvo em .wav.`);
+    }
+
+    toggleScanner() {
+      this.scannerActive = !this.scannerActive;
+      if (this.scannerActive) {
+        if (!this.isPlaying) {
+          this.start();
+        }
+        this.scanLastSwitchTs = Date.now();
+        this._startScannerTimer();
+        this._appendLog(
+          "SCANNER",
+          `Scanner VHF ativado (${this.scanScope === "bsb" ? "Dual-Watch Brasília" : "Varredura Completa"}).`
+        );
+      } else {
+        this._stopScannerTimer();
+        this._appendLog("SCANNER", "Scanner automático desativado.");
+      }
+      this._syncUI();
+    }
+
+    _startScannerTimer() {
+      this._stopScannerTimer();
+      this.scannerTimer = setInterval(() => this._scannerTick(), 1000);
+    }
+
+    _stopScannerTimer() {
+      if (this.scannerTimer) {
+        clearInterval(this.scannerTimer);
+        this.scannerTimer = null;
+      }
+    }
+
+    _scannerTick() {
+      if (!this.scannerActive || !this.isPlaying || this.isReplaying) return;
+      if (this.isModulating) return;
+
+      const now = Date.now();
+      const sinceLastVoice = this.lastTxTimestamp ? (now - this.lastTxTimestamp) : 999999;
+      if ((now - this.scanLastSwitchTs) < 7000 || sinceLastVoice < 8000) return;
+
+      let candidates = ["BSB_1285", "BSB_1340"];
+      if (this.scanScope === "all") {
+        const allKeys = Object.keys(REAL_ATC_CHANNELS);
+        const onlineKeys = allKeys.filter((k) => this.stationHealth[k] && this.stationHealth[k].online);
+        candidates = onlineKeys.length >= 2 ? onlineKeys : allKeys;
+      }
+
+      const idx = candidates.indexOf(this.channel);
+      const nextCh = candidates[(idx + 1) % candidates.length];
+      if (!nextCh || nextCh === this.channel) return;
+
+      const preset = REAL_ATC_CHANNELS[nextCh];
+      this.scanLastSwitchTs = now;
+      this._appendLog("SCANNER", `Alternando escuta para ${preset.freq} MHz...`);
+      this.selectChannel(nextCh, preset.freq, preset.label);
+    }
+
+    _startWatchdog() {
+      this._stopWatchdog();
+      this.watchdogTimer = setInterval(() => {
+        if (!this.isPlaying || this.isReplaying || !this.autoReconnect) return;
+        if (this.waitingSinceTs && (Date.now() - this.waitingSinceTs) > 12000) {
+          this.waitingSinceTs = Date.now();
+          this._appendLog("RECONECT", `Stream ${this.freqDisplay} MHz sem resposta; reconectando...`);
+          this._startTransmitters();
+        }
+      }, 2000);
+    }
+
+    _stopWatchdog() {
+      if (this.watchdogTimer) {
+        clearInterval(this.watchdogTimer);
+        this.watchdogTimer = null;
+      }
+    }
+
+    async checkStationsHealth(force = false) {
+      if (!this._isHttpOrigin()) return;
+      const pills = document.querySelectorAll("[data-health-station]");
+      pills.forEach((p) => {
+        p.className = "atc-health-pill checking";
+        p.textContent = "Testando...";
+      });
+
+      const btnCheck = document.getElementById("btnCheckAtcHealth");
+      if (btnCheck) {
+        btnCheck.disabled = true;
+        btnCheck.textContent = "⏳ Testando...";
+      }
+
+      try {
+        const resp = await fetch(`/api/atc-status${force ? "?force=1" : ""}`, { cache: "no-store" });
+        const data = await resp.json();
+        const stations = data.stations || {};
+        this.stationHealth = stations;
+
+        let onlineCount = 0;
+        const keys = Object.keys(stations);
+        keys.forEach((k) => {
+          if (stations[k] && stations[k].online) onlineCount += 1;
+        });
+
+        pills.forEach((p) => {
+          const stId = p.getAttribute("data-health-station");
+          const info = stations[stId];
+          if (!info) {
+            p.className = "atc-health-pill";
+            p.textContent = "—";
+          } else if (info.online) {
+            p.className = "atc-health-pill online";
+            p.textContent = `ONLINE • ${info.latency_ms}ms`;
+          } else {
+            p.className = "atc-health-pill offline";
+            p.textContent = "OFFLINE";
+          }
+        });
+
+        if (force) {
+          this._appendLog("RECEPTORES", `${onlineCount}/${keys.length} receptores VHF online no momento.`);
+        }
+      } catch (_err) {
+        pills.forEach((p) => {
+          p.className = "atc-health-pill offline";
+          p.textContent = "SEM REDE";
+        });
+      } finally {
+        if (btnCheck) {
+          btnCheck.disabled = false;
+          btnCheck.textContent = "📡 Testar Receptores";
+        }
+      }
+    }
+
+    _startMeterLoop() {
+      if (this.rafId) return;
+      const tick = () => {
+        if (!this.isPlaying && !this.isReplaying) {
+          this.rafId = null;
+          this._drawIdleSpectrum();
+          return;
+        }
+        this._renderSpectrumFrame();
+        this.rafId = requestAnimationFrame(tick);
+      };
+      this.rafId = requestAnimationFrame(tick);
+    }
+
+    _stopMeterLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      this._drawIdleSpectrum();
+    }
+
+    _drawIdleSpectrum() {
+      const canvas = this.canvasEl;
+      if (!canvas || typeof canvas.getContext !== "function") return;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+
+      // Linha de limiar de Squelch
+      const sqY = h - Math.max(2, (this.squelchLevel / 100) * (h - 6)) - 2;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.35)";
+      ctx.beginPath();
+      ctx.moveTo(0, sqY);
+      ctx.lineTo(w, sqY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    _renderSpectrumFrame() {
+      const canvas = this.canvasEl;
+      if (!canvas || typeof canvas.getContext !== "function") return;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const barCount = 28;
+      let voiceSum = 0;
+
+      if (this.analyserNode && this.graphInitialized && !this.usingDirectFallback) {
+        const bins = new Uint8Array(this.analyserNode.frequencyBinCount);
+        this.analyserNode.getByteFrequencyData(bins);
+
+        // Bins 2..24 (~340 Hz a ~4100 Hz) representam energia principal da voz
+        for (let i = 2; i <= 24 && i < bins.length; i++) {
+          voiceSum += bins[i];
+        }
+        const voiceLevel = (voiceSum / (23 * 255)) * 100;
+        const now = Date.now();
+
+        if (!this.isReplaying) {
+          const threshold = this.squelchLevel;
+          if (voiceLevel > threshold && (threshold > 0 || voiceLevel > 2)) {
+            this.lastSignalTs = now;
+            this.lastTxTimestamp = now;
+            if (!this.isModulating) {
+              this.isModulating = true;
+              this.txStartTs = now;
+            }
+            if (this.squelchGainNode && this.audioCtx) {
+              this.squelchGainNode.gain.setTargetAtTime(1.0, this.audioCtx.currentTime, 0.025);
+            }
+          } else if ((now - this.lastSignalTs) > 450) {
+            if (this.isModulating && this.txStartTs) {
+              const dur = (now - this.txStartTs) / 1000;
+              if (dur >= 1.3) {
+                this._appendLog(`${this.freqDisplay} MHz`, `Transmissão VHF captada (${dur.toFixed(1)}s).`);
+              }
+            }
+            this.isModulating = false;
+            this.txStartTs = null;
+            if (this.squelchGainNode && this.audioCtx) {
+              const closedGain = this.squelchLevel > 0 ? 0.04 : 1.0;
+              this.squelchGainNode.gain.setTargetAtTime(closedGain, this.audioCtx.currentTime, 0.08);
+            }
+          }
+        }
+
+        const gap = 3;
+        const barW = (w - gap * (barCount - 1)) / barCount;
+        for (let b = 0; b < barCount; b++) {
+          const binIdx = 1 + Math.floor((b / barCount) * 32);
+          const rawNorm = (bins[binIdx] || 0) / 255;
+          this._lastSpectrumBars[b] = this._lastSpectrumBars[b] * 0.45 + rawNorm * 0.55;
+          const barH = Math.max(2, this._lastSpectrumBars[b] * (h - 6));
+          const x = b * (barW + gap);
+          const y = h - barH;
+
+          ctx.fillStyle = this.isReplaying
+            ? "#38bdf8"
+            : this.isModulating
+              ? "#4ade80"
+              : "#334155";
+          ctx.fillRect(x, y, barW, barH);
+        }
+
+        if ((now - this._lastHudSyncTs) > 140) {
+          this._lastHudSyncTs = now;
+          this._updateTelemetryHud(voiceLevel);
+        }
+      } else {
+        // Fallback visual quando rodando sem Web Audio analyser (ex: stream direto/YouTube)
+        const now = Date.now();
+        if ((now - this._lastHudSyncTs) > 300) {
+          this._lastHudSyncTs = now;
+          this._updateTelemetryHud(12);
+        }
+      }
+
+      // Linha visual do Squelch
+      const sqY = h - Math.max(2, (this.squelchLevel / 100) * (h - 6)) - 2;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.5)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, sqY);
+      ctx.lineTo(w, sqY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    _updateTelemetryHud(voiceLevel = 0) {
+      const modBadge = document.getElementById("atcModulationBadge");
+      const dbLabel = document.getElementById("atcSignalDbLabel");
+      const lastTxEl = document.getElementById("atcLastTxLabel");
+
+      if (modBadge) {
+        if (this.isReplaying) {
+          modBadge.textContent = "⏪ REPLAY 15s";
+          modBadge.className = "vhf-mod-badge replaying";
+        } else if (!this.isPlaying) {
+          modBadge.textContent = "STANDBY";
+          modBadge.className = "vhf-mod-badge";
+        } else if (this.usingDirectFallback || this.channel === "CUSTOM_STREAM") {
+          modBadge.textContent = "🟢 STREAM DIRETO";
+          modBadge.className = "vhf-mod-badge modulating";
+        } else if (this.isModulating) {
+          modBadge.textContent = "🟢 RX MODULANDO (VOZ)";
+          modBadge.className = "vhf-mod-badge modulating";
+        } else if (this.scannerActive) {
+          modBadge.textContent = "🔄 VARRENDO FREQ...";
+          modBadge.className = "vhf-mod-badge scanning";
+        } else {
+          modBadge.textContent = this.squelchLevel > 0 ? "SILÊNCIO (SQUELCH)" : "CHIADO ABERTO";
+          modBadge.className = "vhf-mod-badge squelched";
+        }
+      }
+
+      if (dbLabel) {
+        if (!this.isPlaying && !this.isReplaying) {
+          dbLabel.textContent = "S0 • -60 dB";
+        } else {
+          const clamped = Math.max(0, Math.min(100, voiceLevel));
+          const db = Math.max(-60, Math.min(0, Math.round(-60 + (clamped / 100) * 60)));
+          const sUnit = Math.min(9, Math.max(1, Math.round((clamped / 100) * 9)));
+          dbLabel.textContent = `S${sUnit} • ${db} dB`;
+        }
+      }
+
+      if (lastTxEl) {
+        lastTxEl.textContent = this.lastTxTimestamp
+          ? `Última fonia: ${formatTime(this.lastTxTimestamp)}`
+          : "Última fonia: —";
+      }
     }
 
     selectChannel(channel, freq = null, label = null) {
@@ -1926,7 +2665,9 @@
       this.channel = channel;
       this.freqDisplay = freq || (preset ? preset.freq : "STREAM");
       this.stationLabel = label || (preset ? preset.label : "Stream Externo");
-      this.usingProxyFallback = false;
+      this.usingDirectFallback = !this._isHttpOrigin();
+      this.isModulating = false;
+      this.txStartTs = null;
 
       document.querySelectorAll(".atc-channel-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.channel === channel);
@@ -1969,18 +2710,40 @@
         }
       }
 
+      this._stopReplay();
       this.isPlaying = true;
-      this.usingProxyFallback = false;
+      this.usingDirectFallback = !this._isHttpOrigin();
+      this.waitingSinceTs = Date.now();
+      this.isModulating = false;
+      this.txStartTs = null;
       this.streamStateText = `Conectando ao receptor ${this.freqDisplay} MHz...`;
+
+      if (!this.usingDirectFallback && this.channel !== "CUSTOM_STREAM") {
+        this._initAudioGraph();
+      }
+
       this._startTransmitters();
       this._registerMediaSession();
+      this._startMeterLoop();
+      this._startWatchdog();
+      if (this.scannerActive) {
+        this._startScannerTimer();
+      }
       this._syncUI();
     }
 
     stop() {
       this.isPlaying = false;
+      this.scannerActive = false;
+      this.isModulating = false;
+      this.waitingSinceTs = null;
+      this.txStartTs = null;
       this.streamStateText = "Áudio real VHF em segundo plano desligado";
+      this._stopReplay();
+      this._stopScannerTimer();
+      this._stopWatchdog();
       this._stopTransmitters();
+      this._stopMeterLoop();
       this._syncUI();
     }
 
@@ -1990,7 +2753,7 @@
     }
 
     duck(durationMs = 4800) {
-      if (!this.isPlaying) return;
+      if (!this.isPlaying && !this.isReplaying) return;
       this.isDucked = true;
       this._applyEffectiveVolume();
       if (this.duckTimer) clearTimeout(this.duckTimer);
@@ -2007,9 +2770,21 @@
 
     _applyEffectiveVolume() {
       const eff = this._effectiveFraction();
-      if (this.audioEl) {
-        this.audioEl.volume = eff;
+      if (this.graphInitialized && this.masterGainNode && this.audioCtx) {
+        const liveGain = this.isReplaying ? 0 : eff;
+        this.masterGainNode.gain.setTargetAtTime(liveGain, this.audioCtx.currentTime, 0.03);
+      } else if (this.audioEl) {
+        this.audioEl.volume = this.isReplaying ? 0 : eff;
       }
+
+      if (this.replayGainNode && this.audioCtx && this.isReplaying) {
+        this.replayGainNode.gain.setTargetAtTime(Math.max(0.2, eff), this.audioCtx.currentTime, 0.03);
+      }
+
+      if (this.directAudioEl) {
+        this.directAudioEl.volume = this.isReplaying ? 0 : eff;
+      }
+
       if (this.ytIframe && this.ytIframe.contentWindow) {
         try {
           this.ytIframe.contentWindow.postMessage(
@@ -2046,10 +2821,12 @@
           return;
         }
 
-        if (this.audioEl) {
-          this.audioEl.src = this.customUrl;
-          this.audioEl.volume = this._effectiveFraction();
-          this.audioEl.play().then(() => {
+        const customPlayer = this.directAudioEl || this.audioEl;
+        if (customPlayer) {
+          this.usingDirectFallback = Boolean(this.directAudioEl);
+          customPlayer.src = this.customUrl;
+          customPlayer.volume = this._effectiveFraction();
+          customPlayer.play().then(() => {
             this.streamStateText = "Reproduzindo stream externo em 2º plano";
             this._appendLog("STREAM", `Conectado ao stream externo: ${this.customUrl}`);
             this._syncUI();
@@ -2061,35 +2838,49 @@
       }
 
       const preset = REAL_ATC_CHANNELS[this.channel] || REAL_ATC_CHANNELS.BSB_1285;
-      if (this.audioEl) {
-        this.audioEl.src = preset.directUrl;
-        this.audioEl.volume = this._effectiveFraction();
-        this._appendLog(`${preset.freq} MHz`, `Conectando ao receptor VHF real: ${preset.label}...`);
+      this._appendLog(`${preset.freq} MHz`, `Conectando ao receptor VHF real: ${preset.label}...`);
+
+      if (!this.usingDirectFallback && this.audioEl && this._isHttpOrigin()) {
+        if (!this.graphInitialized) {
+          this._initAudioGraph();
+        }
+        this.audioEl.src = `${preset.proxyUrl}&_t=${Date.now()}`;
+        this._applyEffectiveVolume();
         const playPromise = this.audioEl.play();
         if (playPromise && typeof playPromise.catch === "function") {
           playPromise.catch(() => {
-            if (!this.usingProxyFallback && this.isPlaying) {
-              this.usingProxyFallback = true;
-              this.audioEl.src = preset.proxyUrl;
-              this.audioEl.play().catch(() => {});
+            if (!this.usingDirectFallback && this.isPlaying && this.directAudioEl) {
+              this.usingDirectFallback = true;
+              this.directAudioEl.src = preset.directUrl;
+              this.directAudioEl.volume = this._effectiveFraction();
+              this.directAudioEl.play().catch(() => {});
             }
           });
+        }
+      } else {
+        const directEl = this.directAudioEl || this.audioEl;
+        if (directEl) {
+          this.usingDirectFallback = Boolean(this.directAudioEl);
+          directEl.src = preset.directUrl;
+          directEl.volume = this._effectiveFraction();
+          directEl.play().catch(() => {});
         }
       }
     }
 
     _stopTransmitters() {
-      if (this.audioEl) {
+      [this.audioEl, this.directAudioEl].forEach((el) => {
+        if (!el) return;
         try {
-          this.audioEl.pause();
-          this.audioEl.removeAttribute("src");
-          if (typeof this.audioEl.load === "function") {
-            this.audioEl.load();
+          el.pause();
+          el.removeAttribute("src");
+          if (typeof el.load === "function") {
+            el.load();
           }
         } catch (_e) {
           // Ignora em ambiente headless
         }
-      }
+      });
       if (this.ytContainer) {
         this.ytContainer.innerHTML = "";
       }
@@ -2107,7 +2898,7 @@
 
     _appendLog(tag, text) {
       this.logs.unshift({ ts: Date.now(), tag, text });
-      if (this.logs.length > 30) this.logs.pop();
+      if (this.logs.length > 35) this.logs.pop();
       this._renderLogs();
     }
 
@@ -2127,7 +2918,12 @@
       this.logs.forEach((item) => {
         const div = document.createElement("div");
         div.className = "atc-log-item";
-        div.innerHTML = `<time>[${formatTime(item.ts)}] ${item.tag}</time><span>${item.text}</span>`;
+        const timeEl = document.createElement("time");
+        timeEl.textContent = `[${formatTime(item.ts)}] ${item.tag}`;
+        const spanEl = document.createElement("span");
+        spanEl.textContent = item.text;
+        div.appendChild(timeEl);
+        div.appendChild(spanEl);
         box.appendChild(div);
       });
     }
@@ -2137,7 +2933,7 @@
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: `${this.freqDisplay} MHz • ${this.stationLabel}`,
-          artist: "Flight on time (VHF Real)",
+          artist: "Flight on time (VHF Pro DSP)",
           album: "Escuta Aérea Brasil"
         });
         navigator.mediaSession.setActionHandler("play", () => this.start());
@@ -2157,12 +2953,14 @@
       const badge = document.getElementById("atcBadge");
       const btnBg = document.getElementById("btnAtcBgToggle");
       const btnMain = document.getElementById("btnAtcMainToggle");
+      const btnReplay = document.getElementById("btnAtcReplay15");
+      const btnScanner = document.getElementById("btnAtcScanner");
 
       if (freqEl) freqEl.textContent = this.freqDisplay;
       if (descEl) descEl.textContent = this.stationLabel;
       if (squelchEl) {
-        squelchEl.textContent = this.isPlaying ? "ON AIR" : "STANDBY";
-        squelchEl.classList.toggle("onair", this.isPlaying);
+        squelchEl.textContent = this.isReplaying ? "REPLAY" : this.isPlaying ? "ON AIR" : "STANDBY";
+        squelchEl.classList.toggle("onair", this.isPlaying || this.isReplaying);
       }
       if (bgStation) {
         bgStation.textContent =
@@ -2171,11 +2969,13 @@
             : `${this.channel.split("_")[0]} • ${this.freqDisplay} MHz`;
       }
       if (bgStatus) {
-        bgStatus.textContent = this.streamStateText;
+        bgStatus.textContent = this.isReplaying
+          ? "Reproduzindo replay dos últimos 15s..."
+          : this.streamStateText;
       }
       if (dot) dot.classList.toggle("live", this.isPlaying);
       if (badge) {
-        badge.textContent = this.isPlaying ? "ON" : "OFF";
+        badge.textContent = this.scannerActive ? "SCAN" : this.isPlaying ? "ON" : "OFF";
         badge.className = this.isPlaying ? "tab-badge" : "tab-badge neutral";
         if (this.isPlaying) {
           badge.style.background = "rgba(34, 197, 94, 0.22)";
@@ -2193,6 +2993,17 @@
         btnMain.textContent = this.isPlaying ? "⏹ Parar Escuta VHF Real" : "▶ Ligar Escuta VHF Real";
         btnMain.classList.toggle("sim-active", this.isPlaying);
       }
+      if (btnReplay) {
+        btnReplay.textContent = this.isReplaying ? "⏹ Parar Replay" : "⏪ Replay 15s";
+        btnReplay.classList.toggle("replaying", this.isReplaying);
+      }
+      if (btnScanner) {
+        const modeLabel = this.scanScope === "bsb" ? "Scanner BSB" : "Scanner Tudo";
+        btnScanner.textContent = this.scannerActive ? `⏸ Parar ${modeLabel}` : `🔄 ${modeLabel}`;
+        btnScanner.classList.toggle("scanning", this.scannerActive);
+      }
+
+      this._updateTelemetryHud(0);
     }
   }
 

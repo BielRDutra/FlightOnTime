@@ -36,6 +36,9 @@ APK_SYNC_LOCK = threading.Lock()
 _LAST_APK_SYNC_TS = 0.0
 _LAST_APK_SYNC_NOTE = ""
 
+_ATC_STATUS_LOCK = threading.Lock()
+_ATC_STATUS_CACHE = {"ts": 0.0, "data": None}
+
 # Coordenadas de referência de Brasília (SBBR)
 SBBR_LAT = -15.8711
 SBBR_LON = -47.9186
@@ -452,6 +455,63 @@ def get_apk_status_payload(port: int, sync: bool = False) -> dict:
     }
 
 
+def _probe_single_atc_stream(station_id: str, url: str) -> dict:
+    """Testa conectividade e latência de um receptor VHF em paralelo."""
+    t0 = time.time()
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0", "Icy-MetaData": "0"},
+        )
+        with urllib.request.urlopen(req, timeout=3.5, context=_ssl_context()) as upstream:
+            status = getattr(upstream, "status", 200)
+            chunk = upstream.read(256)
+            latency_ms = max(1, int((time.time() - t0) * 1000))
+            online = (status == 200 and len(chunk) > 0)
+            return {
+                "station": station_id,
+                "online": online,
+                "latency_ms": latency_ms,
+                "status": status,
+            }
+    except Exception as exc:
+        latency_ms = max(1, int((time.time() - t0) * 1000))
+        return {
+            "station": station_id,
+            "online": False,
+            "latency_ms": latency_ms,
+            "error": str(exc),
+        }
+
+
+def check_atc_streams_status(force: bool = False) -> dict:
+    """Retorna disponibilidade e latência dos receptores VHF com cache de 30s."""
+    with _ATC_STATUS_LOCK:
+        now = time.time()
+        if not force and _ATC_STATUS_CACHE["data"] is not None and (now - _ATC_STATUS_CACHE["ts"]) < 30.0:
+            return _ATC_STATUS_CACHE["data"]
+
+    results = {}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = {
+            pool.submit(_probe_single_atc_stream, station_id, url): station_id
+            for station_id, url in ATC_STREAMS.items()
+        }
+        for fut in as_completed(futures):
+            res = fut.result()
+            results[res["station"]] = res
+
+    payload = {
+        "ok": True,
+        "checked_at": time.time(),
+        "stations": results,
+    }
+    with _ATC_STATUS_LOCK:
+        _ATC_STATUS_CACHE["ts"] = time.time()
+        _ATC_STATUS_CACHE["data"] = payload
+    return payload
+
+
 class RadarRequestHandler(SimpleHTTPRequestHandler):
     """Handler HTTP para arquivos estáticos PWA e rotas /api/*."""
 
@@ -578,6 +638,13 @@ class RadarRequestHandler(SimpleHTTPRequestHandler):
                 )
             return
 
+        if path == "/api/atc-status":
+            parsed = urllib.parse.urlparse(self.path)
+            qs = urllib.parse.parse_qs(parsed.query)
+            force = (qs.get("force") or ["0"])[0] in ("1", "true", "yes")
+            self._send_json(check_atc_streams_status(force=force))
+            return
+
         if path == "/api/atc-stream":
             parsed = urllib.parse.urlparse(self.path)
             qs = urllib.parse.parse_qs(parsed.query)
@@ -597,7 +664,7 @@ class RadarRequestHandler(SimpleHTTPRequestHandler):
                     self.send_header("Content-Type", upstream.headers.get("Content-Type", "audio/mpeg"))
                     self.end_headers()
                     while True:
-                        chunk = upstream.read(8192)
+                        chunk = upstream.read(4096)
                         if not chunk:
                             break
                         self.wfile.write(chunk)
