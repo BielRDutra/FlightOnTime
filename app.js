@@ -1891,6 +1891,8 @@
 
     _bindControls() {
       const btnBg = document.getElementById("btnAtcBgToggle");
+      const btnBgNext = document.getElementById("btnAtcBgNext");
+      const bgChannelSelect = document.getElementById("atcBgChannelSelect");
       const btnMain = document.getElementById("btnAtcMainToggle");
       const volSlider = document.getElementById("atcBgVolume");
       const btnPlayUrl = document.getElementById("btnAtcPlayUrl");
@@ -1965,6 +1967,54 @@
       }
       if (btnCheckHealth) {
         btnCheckHealth.addEventListener("click", () => this.checkStationsHealth(true));
+      }
+
+      if (bgChannelSelect) {
+        bgChannelSelect.addEventListener("change", (e) => {
+          const ch = e.target.value;
+          if (!ch) return;
+          if (this.scannerActive) {
+            this.scannerActive = false;
+            this._stopScannerTimer();
+          }
+          if (ch === "CUSTOM_STREAM" && !this.customUrl && !(urlInput && urlInput.value.trim())) {
+            this.selectChannel("CUSTOM_STREAM", "STREAM", "Stream Externo");
+            if (window.bsbApp && typeof window.bsbApp.switchTab === "function") {
+              window.bsbApp.switchTab("atc");
+            }
+            if (urlInput) {
+              setTimeout(() => urlInput.focus(), 80);
+            }
+            return;
+          }
+          const preset = REAL_ATC_CHANNELS[ch];
+          const freq = preset ? preset.freq : "STREAM";
+          const label = preset ? preset.label : "Stream ao Vivo Externo";
+          this.selectChannel(ch, freq, label);
+          if (!this.isPlaying) {
+            this.start();
+          }
+        });
+      }
+
+      if (btnBgNext) {
+        btnBgNext.addEventListener("click", () => {
+          if (this.scannerActive) {
+            this.scannerActive = false;
+            this._stopScannerTimer();
+          }
+          const allKeys = Object.keys(REAL_ATC_CHANNELS);
+          const onlineKeys = allKeys.filter((k) => this.stationHealth[k] && this.stationHealth[k].online);
+          const pool = onlineKeys.length >= 1 ? onlineKeys : allKeys;
+          const idx = pool.indexOf(this.channel);
+          const nextCh = pool[(idx + 1) % pool.length];
+          const preset = REAL_ATC_CHANNELS[nextCh];
+          if (!preset) return;
+          this.selectChannel(nextCh, preset.freq, preset.label);
+          if (!this.isPlaying) {
+            this.start();
+          }
+        });
       }
 
       document.querySelectorAll(".atc-channel-btn").forEach((btn) => {
@@ -2448,6 +2498,16 @@
             p.textContent = "OFFLINE";
           }
         });
+
+        const bgSelect = document.getElementById("atcBgChannelSelect");
+        if (bgSelect) {
+          Array.from(bgSelect.options).forEach((opt) => {
+            const info = stations[opt.value];
+            if (!info) return;
+            const cleanText = opt.textContent.replace(/^(🟢|⚪)\s+/, "");
+            opt.textContent = `${info.online ? "🟢" : "⚪"} ${cleanText}`;
+          });
+        }
 
         if (force) {
           this._appendLog("RECEPTORES", `${onlineCount}/${keys.length} receptores VHF online no momento.`);
@@ -2952,6 +3012,7 @@
       const dot = document.getElementById("atcOnAirDot");
       const badge = document.getElementById("atcBadge");
       const btnBg = document.getElementById("btnAtcBgToggle");
+      const bgChannelSelect = document.getElementById("atcBgChannelSelect");
       const btnMain = document.getElementById("btnAtcMainToggle");
       const btnReplay = document.getElementById("btnAtcReplay15");
       const btnScanner = document.getElementById("btnAtcScanner");
@@ -2967,6 +3028,9 @@
           this.freqDisplay === "STREAM"
             ? "Stream ao Vivo • 2º Plano"
             : `${this.channel.split("_")[0]} • ${this.freqDisplay} MHz`;
+      }
+      if (bgChannelSelect && bgChannelSelect.value !== this.channel) {
+        bgChannelSelect.value = this.channel;
       }
       if (bgStatus) {
         bgStatus.textContent = this.isReplaying

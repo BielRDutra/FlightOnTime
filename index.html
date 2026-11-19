@@ -250,12 +250,24 @@
           <div class="atc-bg-left">
             <span class="atc-onair-dot" id="atcOnAirDot"></span>
             <div class="atc-bg-meta">
-              <strong id="atcBgStation">BSB • 128.500 MHz</strong>
+              <strong id="atcBgStation" class="hidden">BSB • 128.500 MHz</strong>
+              <select id="atcBgChannelSelect" class="atc-bg-select" aria-label="Selecionar frequência da Torre/ATC" title="Trocar frequência ATC diretamente">
+                <option value="BSB_1285">BSB • 128.500 MHz — Centro Brasília</option>
+                <option value="BSB_1340">BSB • 134.000 MHz — Brasília Setor</option>
+                <option value="SP_1349">SP • 134.900 MHz — APP SP Setor 1</option>
+                <option value="SP_13385">SP • 133.850 MHz — APP SP Setor 2</option>
+                <option value="SP_12905">SP • 129.050 MHz — Controle SP</option>
+                <option value="SP_12045">SP • 120.450 MHz — Controle SP 2</option>
+                <option value="CWB_1351">CWB • 135.100 MHz — Centro Curitiba</option>
+                <option value="VCP_13625">VCP • 136.250 MHz — Campinas Pátio</option>
+                <option value="CUSTOM_STREAM">STREAM • URL Externa / Live</option>
+              </select>
               <small id="atcBgStatus">Áudio real VHF em segundo plano desligado</small>
             </div>
           </div>
           <div class="atc-bg-controls">
             <button id="btnAtcBgToggle" class="btn btn-xs btn-outline" type="button" title="Ligar/Pausar fonia real VHF em segundo plano">▶ Ouvir</button>
+            <button id="btnAtcBgNext" class="btn btn-xs btn-ghost" type="button" title="Próxima frequência ATC online">⏭</button>
             <input id="atcBgVolume" type="range" min="0" max="100" value="70" class="atc-vol-slider" aria-label="Volume da Torre" title="Volume do rádio" />
           </div>
         </div>
