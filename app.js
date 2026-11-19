@@ -1822,7 +1822,7 @@
       this.dspFilterEnabled = true;
       this.agcEnabled = true;
       this.autoReconnect = true;
-      this.squelchLevel = 8; // 0..45 (%)
+      this.squelchLevel = 0; // 0..45 (%) — 0 = aberto contínuo (sem cortes)
       this.scanScope = "bsb";
       this.scannerActive = false;
       this.isModulating = false;
@@ -1831,10 +1831,14 @@
       this.txStartTs = null;
       this.lastSignalTs = 0;
       this.waitingSinceTs = null;
+      this._lastAudioTime = 0;
+      this._lastProgressTs = 0;
+      this._lastVoiceLevel = 0;
       this.scanLastSwitchTs = 0;
       this.stationHealth = {};
       this._lastHudSyncTs = 0;
       this._lastSpectrumBars = new Array(28).fill(0);
+      this._freqBins = null;
 
       // Web Audio DSP Nodes (inicializados sob demanda em start())
       this.audioCtx = null;
@@ -1845,6 +1849,7 @@
       this.lpFilter = null;
       this.agcNode = null;
       this.squelchGainNode = null;
+      this.liveGainNode = null;
       this.masterGainNode = null;
       this.analyserNode = null;
       this.captureNode = null;
@@ -1861,6 +1866,7 @@
 
       // Loops
       this.rafId = null;
+      this.vadTimer = null;
       this.watchdogTimer = null;
       this.scannerTimer = null;
 
@@ -1933,7 +1939,7 @@
           this.dspFilterEnabled = !this.dspFilterEnabled;
           btnDspFilter.classList.toggle("active", this.dspFilterEnabled);
           this._applyDspParams();
-          this._appendLog("DSP", `Filtro de clareza vocal (300–3.4 kHz) ${this.dspFilterEnabled ? "ativado" : "desativado"}.`);
+          this._appendLog("DSP", `Filtro de clareza vocal (220–4.2 kHz) ${this.dspFilterEnabled ? "ativado" : "desativado"}.`);
         });
       }
       if (btnAgc) {
@@ -1953,9 +1959,11 @@
       if (squelchSlider) {
         squelchSlider.addEventListener("input", (e) => {
           this.squelchLevel = Number(e.target.value) || 0;
-          if (squelchLabel) squelchLabel.textContent = `${this.squelchLevel}%`;
+          if (squelchLabel) {
+            squelchLabel.textContent = this.squelchLevel === 0 ? "0% (Aberto)" : `${this.squelchLevel}%`;
+          }
           if (this.squelchLevel === 0 && this.squelchGainNode && this.audioCtx) {
-            this.squelchGainNode.gain.setTargetAtTime(1.0, this.audioCtx.currentTime, 0.04);
+            this.squelchGainNode.gain.setTargetAtTime(1.0, this.audioCtx.currentTime, 0.03);
           }
         });
       }
@@ -2075,6 +2083,8 @@
         if (!this.isPlaying) return;
         if (isDirectFallback !== this.usingDirectFallback) return;
         this.waitingSinceTs = null;
+        this._lastAudioTime = Number(el.currentTime) || 0;
+        this._lastProgressTs = Date.now();
         this.streamStateText = `Ouvindo voz real VHF (${this.freqDisplay} MHz)`;
         this._appendLog(
           `${this.freqDisplay} MHz`,
@@ -2094,12 +2104,28 @@
       el.addEventListener("stalled", () => {
         if (!this.isPlaying) return;
         if (isDirectFallback !== this.usingDirectFallback) return;
-        if (!this.waitingSinceTs) this.waitingSinceTs = Date.now();
+        if (el.paused && !this.waitingSinceTs) {
+          this.waitingSinceTs = Date.now();
+        }
       });
 
       el.addEventListener("timeupdate", () => {
         if (this.isPlaying && isDirectFallback === this.usingDirectFallback) {
           this.waitingSinceTs = null;
+          this._lastAudioTime = Number(el.currentTime) || 0;
+          this._lastProgressTs = Date.now();
+        }
+      });
+
+      el.addEventListener("ended", () => {
+        if (!this.isPlaying || this.isReplaying) return;
+        if (isDirectFallback !== this.usingDirectFallback) return;
+        if (this.autoReconnect) {
+          this._lastAudioTime = 0;
+          this._lastProgressTs = Date.now();
+          this.waitingSinceTs = null;
+          this._appendLog("RECONECT", `Stream ${this.freqDisplay} MHz encerrou; reconectando...`);
+          this._startTransmitters();
         }
       });
 
@@ -2151,26 +2177,30 @@
 
         this.presenceFilter = this.audioCtx.createBiquadFilter();
         this.presenceFilter.type = "peaking";
-        this.presenceFilter.frequency.value = 1850;
-        this.presenceFilter.Q.value = 1.0;
+        this.presenceFilter.frequency.value = 1750;
+        this.presenceFilter.Q.value = 0.85;
 
         this.lpFilter = this.audioCtx.createBiquadFilter();
         this.lpFilter.type = "lowpass";
 
         this.agcNode = this.audioCtx.createDynamicsCompressor();
-        this.agcNode.knee.value = 12;
-        this.agcNode.attack.value = 0.008;
-        this.agcNode.release.value = 0.22;
-
-        this.squelchGainNode = this.audioCtx.createGain();
-        this.squelchGainNode.gain.value = 1.0;
-
-        this.masterGainNode = this.audioCtx.createGain();
-        this.masterGainNode.gain.value = this._effectiveFraction();
+        this.agcNode.knee.value = 18;
+        this.agcNode.attack.value = 0.015;
+        this.agcNode.release.value = 0.35;
 
         this.analyserNode = this.audioCtx.createAnalyser();
         this.analyserNode.fftSize = 256;
         this.analyserNode.smoothingTimeConstant = 0.72;
+        this._freqBins = new Uint8Array(this.analyserNode.frequencyBinCount);
+
+        this.squelchGainNode = this.audioCtx.createGain();
+        this.squelchGainNode.gain.value = 1.0;
+
+        this.liveGainNode = this.audioCtx.createGain();
+        this.liveGainNode.gain.value = 1.0;
+
+        this.masterGainNode = this.audioCtx.createGain();
+        this.masterGainNode.gain.value = this._effectiveFraction();
 
         // Buffer circular de 15 segundos conectado após o DSP/AGC (sem duplicar som)
         this.ringSampleRate = this.audioCtx.sampleRate || 44100;
@@ -2179,17 +2209,19 @@
         this.ringWritePos = 0;
         this.ringFilled = 0;
 
+        // Analyser medido ANTES do squelchGainNode e masterGainNode (elimina loop de feedback)
         this.mediaSource.connect(this.hpFilter);
         this.hpFilter.connect(this.presenceFilter);
         this.presenceFilter.connect(this.lpFilter);
         this.lpFilter.connect(this.agcNode);
-        this.agcNode.connect(this.squelchGainNode);
-        this.squelchGainNode.connect(this.masterGainNode);
-        this.masterGainNode.connect(this.analyserNode);
-        this.analyserNode.connect(this.audioCtx.destination);
+        this.agcNode.connect(this.analyserNode);
+        this.analyserNode.connect(this.squelchGainNode);
+        this.squelchGainNode.connect(this.liveGainNode);
+        this.liveGainNode.connect(this.masterGainNode);
+        this.masterGainNode.connect(this.audioCtx.destination);
 
         if (typeof this.audioCtx.createScriptProcessor === "function") {
-          this.captureNode = this.audioCtx.createScriptProcessor(2048, 1, 1);
+          this.captureNode = this.audioCtx.createScriptProcessor(4096, 1, 1);
           this.silentSinkGain = this.audioCtx.createGain();
           this.silentSinkGain.gain.value = 0;
           this.captureNode.onaudioprocess = (ev) => {
@@ -2217,17 +2249,22 @@
       if (!this.graphInitialized || !this.audioCtx) return;
       const t = this.audioCtx.currentTime;
       if (this.hpFilter) {
-        this.hpFilter.frequency.setTargetAtTime(this.dspFilterEnabled ? 300 : 20, t, 0.03);
+        this.hpFilter.frequency.setTargetAtTime(this.dspFilterEnabled ? 220 : 20, t, 0.03);
       }
       if (this.presenceFilter) {
-        this.presenceFilter.gain.setTargetAtTime(this.dspFilterEnabled ? 4.5 : 0, t, 0.03);
+        this.presenceFilter.frequency.setTargetAtTime(1750, t, 0.03);
+        this.presenceFilter.Q.setTargetAtTime(0.85, t, 0.03);
+        this.presenceFilter.gain.setTargetAtTime(this.dspFilterEnabled ? 2.5 : 0, t, 0.03);
       }
       if (this.lpFilter) {
-        this.lpFilter.frequency.setTargetAtTime(this.dspFilterEnabled ? 3400 : 18000, t, 0.03);
+        this.lpFilter.frequency.setTargetAtTime(this.dspFilterEnabled ? 4200 : 18000, t, 0.03);
       }
       if (this.agcNode) {
-        this.agcNode.threshold.setTargetAtTime(this.agcEnabled ? -34 : 0, t, 0.03);
-        this.agcNode.ratio.setTargetAtTime(this.agcEnabled ? 8 : 1, t, 0.03);
+        this.agcNode.threshold.setTargetAtTime(this.agcEnabled ? -26 : 0, t, 0.03);
+        this.agcNode.knee.setTargetAtTime(18, t, 0.03);
+        this.agcNode.ratio.setTargetAtTime(this.agcEnabled ? 4 : 1, t, 0.03);
+        this.agcNode.attack.setTargetAtTime(0.015, t, 0.03);
+        this.agcNode.release.setTargetAtTime(0.35, t, 0.03);
       }
     }
 
@@ -2319,7 +2356,10 @@
       this._applyEffectiveVolume();
 
       src.connect(rGain);
-      rGain.connect(this.analyserNode);
+      rGain.connect(this.audioCtx.destination);
+      if (this.analyserNode) {
+        rGain.connect(this.analyserNode);
+      }
 
       const durSec = (samples.length / this.ringSampleRate).toFixed(1);
       this._appendLog("REPLAY", `Reproduzindo os últimos ${durSec}s de fonia captados...`);
@@ -2442,10 +2482,24 @@
     _startWatchdog() {
       this._stopWatchdog();
       this.watchdogTimer = setInterval(() => {
-        if (!this.isPlaying || this.isReplaying || !this.autoReconnect) return;
-        if (this.waitingSinceTs && (Date.now() - this.waitingSinceTs) > 12000) {
-          this.waitingSinceTs = Date.now();
-          this._appendLog("RECONECT", `Stream ${this.freqDisplay} MHz sem resposta; reconectando...`);
+        if (!this.isPlaying || this.isReplaying || !this.autoReconnect || this.ytIframe) return;
+        const activeEl = this._activeAudioElement();
+        const now = Date.now();
+        if (activeEl && !activeEl.paused) {
+          const ct = Number(activeEl.currentTime) || 0;
+          if (ct > this._lastAudioTime + 0.05) {
+            this._lastAudioTime = ct;
+            this._lastProgressTs = now;
+            this.waitingSinceTs = null;
+            return;
+          }
+        }
+        const stalledSince = this._lastProgressTs || this.waitingSinceTs;
+        if (stalledSince && (now - stalledSince) > 15000) {
+          this._lastAudioTime = 0;
+          this._lastProgressTs = now;
+          this.waitingSinceTs = null;
+          this._appendLog("RECONECT", `Stream ${this.freqDisplay} MHz sem avanço há 15s; reconectando...`);
           this._startTransmitters();
         }
       }, 2000);
@@ -2525,6 +2579,89 @@
       }
     }
 
+    _startVadTimer() {
+      this._stopVadTimer();
+      this.vadTimer = setInterval(() => this._updateVad(), 120);
+    }
+
+    _stopVadTimer() {
+      if (this.vadTimer) {
+        clearInterval(this.vadTimer);
+        this.vadTimer = null;
+      }
+    }
+
+    _measureVoiceLevel() {
+      if (!this.analyserNode || !this.graphInitialized || !this._freqBins) return 0;
+      this.analyserNode.getByteFrequencyData(this._freqBins);
+      let voiceSum = 0;
+      let count = 0;
+      // Bins 2..24 (~340 Hz a ~4100 Hz) representam energia principal da voz
+      for (let i = 2; i <= 24 && i < this._freqBins.length; i++) {
+        voiceSum += this._freqBins[i];
+        count += 1;
+      }
+      return count > 0 ? (voiceSum / (count * 255)) * 100 : 0;
+    }
+
+    _updateVad() {
+      if (!this.isPlaying || this.isReplaying || this.usingDirectFallback || !this.graphInitialized) {
+        return;
+      }
+      const voiceLevel = this._measureVoiceLevel();
+      this._lastVoiceLevel = voiceLevel;
+      const now = Date.now();
+
+      // Se squelch == 0%, mantém áudio 100% contínuo (sem atenuar/cortar)
+      if (this.squelchLevel === 0) {
+        if (this.squelchGainNode && this.audioCtx) {
+          this.squelchGainNode.gain.setTargetAtTime(1.0, this.audioCtx.currentTime, 0.03);
+        }
+        if (voiceLevel > 6) {
+          this.lastSignalTs = now;
+          this.lastTxTimestamp = now;
+          if (!this.isModulating) {
+            this.isModulating = true;
+            this.txStartTs = now;
+          }
+        } else if ((now - this.lastSignalTs) > 1500) {
+          if (this.isModulating && this.txStartTs) {
+            const dur = (now - this.txStartTs) / 1000;
+            if (dur >= 1.3) {
+              this._appendLog(`${this.freqDisplay} MHz`, `Transmissão VHF captada (${dur.toFixed(1)}s).`);
+            }
+          }
+          this.isModulating = false;
+          this.txStartTs = null;
+        }
+        return;
+      }
+
+      if (voiceLevel > this.squelchLevel) {
+        this.lastSignalTs = now;
+        this.lastTxTimestamp = now;
+        if (!this.isModulating) {
+          this.isModulating = true;
+          this.txStartTs = now;
+        }
+        if (this.squelchGainNode && this.audioCtx) {
+          this.squelchGainNode.gain.setTargetAtTime(1.0, this.audioCtx.currentTime, 0.025);
+        }
+      } else if ((now - this.lastSignalTs) > 1500) {
+        if (this.isModulating && this.txStartTs) {
+          const dur = (now - this.txStartTs) / 1000;
+          if (dur >= 1.3) {
+            this._appendLog(`${this.freqDisplay} MHz`, `Transmissão VHF captada (${dur.toFixed(1)}s).`);
+          }
+        }
+        this.isModulating = false;
+        this.txStartTs = null;
+        if (this.squelchGainNode && this.audioCtx) {
+          this.squelchGainNode.gain.setTargetAtTime(0.20, this.audioCtx.currentTime, 0.12);
+        }
+      }
+    }
+
     _startMeterLoop() {
       if (this.rafId) return;
       const tick = () => {
@@ -2586,52 +2723,16 @@
       ctx.clearRect(0, 0, w, h);
 
       const barCount = 28;
-      let voiceSum = 0;
+      const now = Date.now();
 
-      if (this.analyserNode && this.graphInitialized && !this.usingDirectFallback) {
-        const bins = new Uint8Array(this.analyserNode.frequencyBinCount);
-        this.analyserNode.getByteFrequencyData(bins);
-
-        // Bins 2..24 (~340 Hz a ~4100 Hz) representam energia principal da voz
-        for (let i = 2; i <= 24 && i < bins.length; i++) {
-          voiceSum += bins[i];
-        }
-        const voiceLevel = (voiceSum / (23 * 255)) * 100;
-        const now = Date.now();
-
-        if (!this.isReplaying) {
-          const threshold = this.squelchLevel;
-          if (voiceLevel > threshold && (threshold > 0 || voiceLevel > 2)) {
-            this.lastSignalTs = now;
-            this.lastTxTimestamp = now;
-            if (!this.isModulating) {
-              this.isModulating = true;
-              this.txStartTs = now;
-            }
-            if (this.squelchGainNode && this.audioCtx) {
-              this.squelchGainNode.gain.setTargetAtTime(1.0, this.audioCtx.currentTime, 0.025);
-            }
-          } else if ((now - this.lastSignalTs) > 450) {
-            if (this.isModulating && this.txStartTs) {
-              const dur = (now - this.txStartTs) / 1000;
-              if (dur >= 1.3) {
-                this._appendLog(`${this.freqDisplay} MHz`, `Transmissão VHF captada (${dur.toFixed(1)}s).`);
-              }
-            }
-            this.isModulating = false;
-            this.txStartTs = null;
-            if (this.squelchGainNode && this.audioCtx) {
-              const closedGain = this.squelchLevel > 0 ? 0.04 : 1.0;
-              this.squelchGainNode.gain.setTargetAtTime(closedGain, this.audioCtx.currentTime, 0.08);
-            }
-          }
-        }
+      if (this.analyserNode && this.graphInitialized && !this.usingDirectFallback && this._freqBins) {
+        this.analyserNode.getByteFrequencyData(this._freqBins);
 
         const gap = 3;
         const barW = (w - gap * (barCount - 1)) / barCount;
         for (let b = 0; b < barCount; b++) {
           const binIdx = 1 + Math.floor((b / barCount) * 32);
-          const rawNorm = (bins[binIdx] || 0) / 255;
+          const rawNorm = (this._freqBins[binIdx] || 0) / 255;
           this._lastSpectrumBars[b] = this._lastSpectrumBars[b] * 0.45 + rawNorm * 0.55;
           const barH = Math.max(2, this._lastSpectrumBars[b] * (h - 6));
           const x = b * (barW + gap);
@@ -2647,11 +2748,11 @@
 
         if ((now - this._lastHudSyncTs) > 140) {
           this._lastHudSyncTs = now;
-          this._updateTelemetryHud(voiceLevel);
+          const lvl = this.isReplaying ? this._measureVoiceLevel() : this._lastVoiceLevel;
+          this._updateTelemetryHud(lvl);
         }
       } else {
         // Fallback visual quando rodando sem Web Audio analyser (ex: stream direto/YouTube)
-        const now = Date.now();
         if ((now - this._lastHudSyncTs) > 300) {
           this._lastHudSyncTs = now;
           this._updateTelemetryHud(12);
@@ -2774,6 +2875,8 @@
       this.isPlaying = true;
       this.usingDirectFallback = !this._isHttpOrigin();
       this.waitingSinceTs = Date.now();
+      this._lastAudioTime = 0;
+      this._lastProgressTs = Date.now();
       this.isModulating = false;
       this.txStartTs = null;
       this.streamStateText = `Conectando ao receptor ${this.freqDisplay} MHz...`;
@@ -2785,6 +2888,7 @@
       this._startTransmitters();
       this._registerMediaSession();
       this._startMeterLoop();
+      this._startVadTimer();
       this._startWatchdog();
       if (this.scannerActive) {
         this._startScannerTimer();
@@ -2797,9 +2901,12 @@
       this.scannerActive = false;
       this.isModulating = false;
       this.waitingSinceTs = null;
+      this._lastAudioTime = 0;
+      this._lastProgressTs = 0;
       this.txStartTs = null;
       this.streamStateText = "Áudio real VHF em segundo plano desligado";
       this._stopReplay();
+      this._stopVadTimer();
       this._stopScannerTimer();
       this._stopWatchdog();
       this._stopTransmitters();
@@ -2831,8 +2938,10 @@
     _applyEffectiveVolume() {
       const eff = this._effectiveFraction();
       if (this.graphInitialized && this.masterGainNode && this.audioCtx) {
-        const liveGain = this.isReplaying ? 0 : eff;
-        this.masterGainNode.gain.setTargetAtTime(liveGain, this.audioCtx.currentTime, 0.03);
+        if (this.liveGainNode) {
+          this.liveGainNode.gain.setTargetAtTime(this.isReplaying ? 0 : 1.0, this.audioCtx.currentTime, 0.03);
+        }
+        this.masterGainNode.gain.setTargetAtTime(eff, this.audioCtx.currentTime, 0.03);
       } else if (this.audioEl) {
         this.audioEl.volume = this.isReplaying ? 0 : eff;
       }
@@ -2864,6 +2973,8 @@
 
     _startTransmitters() {
       this._stopTransmitters();
+      this._lastAudioTime = 0;
+      this._lastProgressTs = Date.now();
 
       if (this.channel === "CUSTOM_STREAM" && this.customUrl) {
         const ytId = this._extractYoutubeId(this.customUrl);
@@ -2908,7 +3019,8 @@
         this._applyEffectiveVolume();
         const playPromise = this.audioEl.play();
         if (playPromise && typeof playPromise.catch === "function") {
-          playPromise.catch(() => {
+          playPromise.catch((err) => {
+            if (err && err.name === "AbortError") return;
             if (!this.usingDirectFallback && this.isPlaying && this.directAudioEl) {
               this.usingDirectFallback = true;
               this.directAudioEl.src = preset.directUrl;

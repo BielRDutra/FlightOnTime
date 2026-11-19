@@ -659,9 +659,11 @@ class RadarRequestHandler(SimpleHTTPRequestHandler):
                     stream_url,
                     headers={"User-Agent": "Mozilla/5.0", "Icy-MetaData": "0"},
                 )
-                with urllib.request.urlopen(req, timeout=10.0, context=_ssl_context()) as upstream:
+                with urllib.request.urlopen(req, timeout=45.0, context=_ssl_context()) as upstream:
                     self.send_response(HTTPStatus.OK)
                     self.send_header("Content-Type", upstream.headers.get("Content-Type", "audio/mpeg"))
+                    self.send_header("X-Accel-Buffering", "no")
+                    self.send_header("Connection", "keep-alive")
                     self.end_headers()
                     while True:
                         chunk = upstream.read(4096)

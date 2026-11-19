@@ -385,17 +385,17 @@
             <div class="rule-group">
               <h4>Processamento DSP, Squelch &amp; Scanner</h4>
               <div class="vhf-dsp-grid">
-                <button id="btnAtcDspFilter" class="vhf-dsp-btn active" type="button" title="Filtro passa-faixa 300Hz–3.4kHz + realce vocal">✨ Filtro Voz 300–3.4kHz</button>
+                <button id="btnAtcDspFilter" class="vhf-dsp-btn active" type="button" title="Filtro passa-faixa 220Hz–4.2kHz + realce vocal suave">✨ Filtro Voz 220–4.2kHz</button>
                 <button id="btnAtcAgc" class="vhf-dsp-btn active" type="button" title="Compressor automático que nivela torre alta e piloto distante">🎚 AGC Ganho Automático</button>
                 <button id="btnAtcAutoReconnect" class="vhf-dsp-btn active" type="button" title="Reconexão automática se o stream travar">🛡 Auto-Reconnect</button>
               </div>
 
               <div class="vhf-squelch-row">
                 <div class="vhf-squelch-head">
-                  <span>Squelch (Corte de Chiado): <strong id="atcSquelchValueLabel">8%</strong></span>
-                  <small>0% = aberto (ouve chiado) • 8–18% = ideal p/ voz</small>
+                  <span>Squelch (Corte de Chiado): <strong id="atcSquelchValueLabel">0% (Aberto)</strong></span>
+                  <small>0% = aberto sem cortes (recomendado) • 8–18% = atenua chiado entre chamadas</small>
                 </div>
-                <input type="range" id="atcSquelchSlider" min="0" max="45" step="1" value="8" />
+                <input type="range" id="atcSquelchSlider" min="0" max="45" step="1" value="0" />
               </div>
 
               <div class="vhf-scanner-row">
