@@ -3211,6 +3211,7 @@
       this.simTimer = null;
       this.apkPollTimer = null;
       this.lastMetarFetch = 0;
+      this.latestSbbrMetar = null;
       this._screenWakeLock = null;
 
       this._bootStartedAt = Date.now();
@@ -3872,13 +3873,6 @@
         const j = await r.json();
         if (j.ok && Array.isArray(j.routes)) {
           routes = j.routes;
-        } else {
-          const direct = await fetch("https://api.adsb.lol/api/0/routeset", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ planes: toQuery })
-          });
-          if (direct.ok) routes = await direct.json();
         }
 
         if (Array.isArray(routes)) {
@@ -3944,16 +3938,13 @@
 
       // Atualiza pista ativa estimada e nível de risco meteorológico de SBBR
       if (sbbrData) {
+        this.latestSbbrMetar = sbbrData;
         if (this.atcRadio) {
           this.atcRadio.updateMetar(sbbrData);
         }
-        const wdir = Number(sbbrData.wdir ?? 110);
-        const raw = sbbrData.rawOb || "";
-        const runwayEl = document.getElementById("activeRunway");
-        // Vento entre 020° e 199° favorece cabeceiras 11L/11R; caso contrário 29L/29R
-        const rwyText = (wdir >= 20 && wdir <= 199) ? "11L / 11R" : "29L / 29R";
-        runwayEl.textContent = `${rwyText} (${String(wdir).padStart(3, "0")}°)`;
+        this._updateActiveRunway(sbbrData);
 
+        const raw = sbbrData.rawOb || "";
         const riskEl = document.getElementById("meteoRisk");
         riskEl.className = "stat-value";
         if (/TS|CB|SQ|\+RA/i.test(raw)) {
@@ -3967,6 +3958,77 @@
           riskEl.classList.add("badge-risk-low");
         }
       }
+    }
+
+    _updateActiveRunway(sbbrData = this.latestSbbrMetar) {
+      const runwayEl = document.getElementById("activeRunway");
+      if (!runwayEl) return;
+
+      // 1) Verifica fluxo real ADS-B alinhado às cabeceiras de SBBR (088° / 268° até 16 NM)
+      let score11 = 0;
+      let score29 = 0;
+      if (Array.isArray(this.flights)) {
+        for (const fl of this.flights) {
+          if (fl.distSBBR == null || fl.distSBBR > 16) continue;
+          if (fl.alt == null || fl.alt < 3400 || fl.alt > 7200) continue;
+          if (fl.gs == null || fl.gs < 95 || fl.track == null) continue;
+
+          const brgFromSbbr = bearingDeg(SBBR.lat, SBBR.lon, fl.lat, fl.lon);
+          const nearWestCorridor = angleDiff(brgFromSbbr, 268) <= 28;
+          const nearEastCorridor = angleDiff(brgFromSbbr, 88) <= 28;
+          if (!nearWestCorridor && !nearEastCorridor) continue;
+
+          if (angleDiff(fl.track, 88) <= 25) {
+            score11 += 1;
+          } else if (angleDiff(fl.track, 268) <= 25) {
+            score29 += 1;
+          }
+        }
+      }
+
+      // 2) Extrai vento do METAR (tratando "VRB" sem NaN e respeitando preferencial 11L/11R)
+      const raw = sbbrData ? (sbbrData.rawOb || sbbrData.raw_text || "") : "";
+      const windMatch = raw.match(/\b(VRB|\d{3})(\d{2,3})(?:G\d{2,3})?KT\b/i);
+      const rawDirToken = windMatch ? windMatch[1].toUpperCase() : null;
+      const isVrb = Boolean(
+        (sbbrData && String(sbbrData.wdir).toUpperCase() === "VRB") ||
+        rawDirToken === "VRB"
+      );
+
+      let wdirNum = NaN;
+      if (!isVrb && sbbrData && sbbrData.wdir != null && sbbrData.wdir !== "") {
+        wdirNum = Number(sbbrData.wdir);
+      } else if (!isVrb && rawDirToken) {
+        wdirNum = Number(rawDirToken);
+      }
+
+      let wspd = 0;
+      if (sbbrData && sbbrData.wspd != null && Number.isFinite(Number(sbbrData.wspd))) {
+        wspd = Math.round(Number(sbbrData.wspd));
+      } else if (windMatch) {
+        wspd = Math.round(Number(windMatch[2]));
+      }
+
+      let rwyText = "11L / 11R";
+      if (score11 !== score29) {
+        rwyText = score11 > score29 ? "11L / 11R" : "29L / 29R";
+      } else if (!isVrb && Number.isFinite(wdirNum) && wspd > 6) {
+        const tailwind11Kt = wspd * Math.cos(((wdirNum - 268) * Math.PI) / 180);
+        rwyText = tailwind11Kt > 6 ? "29L / 29R" : "11L / 11R";
+      }
+
+      let suffix = "";
+      if (sbbrData) {
+        if (isVrb) {
+          suffix = ` (VRB ${wspd}kt)`;
+        } else if (wspd === 0) {
+          suffix = " (CALMO)";
+        } else if (Number.isFinite(wdirNum)) {
+          suffix = ` (${String(Math.round(wdirNum)).padStart(3, "0")}°/${wspd}kt)`;
+        }
+      }
+
+      runwayEl.textContent = `${rwyText}${suffix}`;
     }
 
     setSourceIndicator(text, mode) {
@@ -4064,6 +4126,7 @@
     _refreshViews() {
       const airlineFlights = this.getFilteredByAirline(this.flights);
       this._updateAirlineCounters(airlineFlights.length);
+      this._updateActiveRunway();
       document.getElementById("alertsBadge").textContent = String(this.tracker.activeAlerts.length);
       document.getElementById("lastUpdateLabel").textContent = `Atualizado ${formatTime(Date.now())}`;
 
