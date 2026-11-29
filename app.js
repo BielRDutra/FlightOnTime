@@ -549,7 +549,16 @@
 
         // Atualiza memória de comportamento prévio
         const originIsSBBR = route && route.origin === "SBBR";
+        const originIsSBGO = Boolean(route && route.origin === "SBGO");
+        const destIsSBGO = Boolean(route && route.destination === "SBGO");
+        const destIsSBBR = Boolean(route && route.destination === "SBBR");
         const destKnownNotSBBR = route && route.destination && route.destination !== "---" && route.destination !== "SBBR";
+        const hist = state.history;
+        const first = hist[0];
+        const startedOnSBGOGround =
+          hist.some((p) => p.isGround && p.distSBGO <= 6) ||
+          (first.distSBGO <= 5 && first.alt <= 4800 && distSBGO > first.distSBGO + 2);
+
         if (distSBBR < state.minDistSBBR) {
           state.minDistSBBR = distSBBR;
         }
@@ -559,13 +568,11 @@
             state.minAltNearSBBR = alt;
           }
         }
-        if (distSBGO <= 20 && alt <= 9000) {
+        if (!originIsSBGO && !destIsSBBR && !startedOnSBGOGround && distSBGO <= 20 && alt <= 9000) {
           state.wasLowNearSBGO = true;
         }
 
         // Calcula métricas de janela histórica
-        const hist = state.history;
-        const first = hist[0];
         const deltaDistSBBR = distSBBR - first.distSBBR;
 
         let detectedType = "NORMAL";
@@ -669,13 +676,18 @@
           : 0;
         const closedLoopRatio = pathLengthNM > 0.1 ? netDisplacementNM / pathLengthNM : 1;
         const requiredHoldDeg = Math.max(settings.holdingAngle, 300);
+        const inHoldingBandSBBR = distSBBR >= 30 && distSBBR <= 87;
+        const excludedSBGOOps =
+          distSBGO <= 20 ||
+          (originIsSBGO && (distSBGO <= 25 || vrate >= 600)) ||
+          (destIsSBGO && distSBGO <= 28);
 
         if (
           settings.enableHolding &&
           !originIsSBBR &&
+          !excludedSBGOOps &&
           windowHist.length >= 6 &&
-          distSBBR >= 8 &&
-          distSBBR <= 55 &&
+          inHoldingBandSBBR &&
           alt >= 6500 &&
           alt <= 21000 &&
           Math.abs(netSignedTurnDeg) >= requiredHoldDeg &&
@@ -684,7 +696,7 @@
         ) {
           detectedType = "HOLDING_SBBR";
           state.wasHoldingSBBR = true;
-          reason = `Órbita fechada na TMA Brasília (${Math.round(Math.abs(netSignedTurnDeg))}° no mesmo sentido, desloc. ${netDisplacementNM.toFixed(1)}/${pathLengthNM.toFixed(1)} NM a ${distSBBR.toFixed(1)} NM de SBBR).`;
+          reason = `Órbita fechada entre 30 e 87 NM de Brasília (${Math.round(Math.abs(netSignedTurnDeg))}° no mesmo sentido, desloc. ${netDisplacementNM.toFixed(1)}/${pathLengthNM.toFixed(1)} NM a ${distSBBR.toFixed(1)} NM de SBBR).`;
         }
 
         // ---------------------------------------------------------------------
@@ -699,7 +711,6 @@
           }
         }
 
-        const destIsSBBR = route && route.destination === "SBBR";
         const priorSBBREvent =
           !originIsSBBR &&
           !destKnownNotSBBR &&
@@ -735,14 +746,21 @@
         // ---------------------------------------------------------------------
         // REGRA 4: Alternando PARA Brasília (Outro Aeroporto -> SBBR)
         // Exige alteração drástica do plano de voo original, evitando falsos positivos
-        // de aeronaves em rota/descida para outros destinos (ex.: GRU via VOR BSB).
+        // de aeronaves em rota/descida para outros destinos (ex.: voos SBGO).
         // ---------------------------------------------------------------------
+        const blockDivertToForNormalOps = originIsSBGO || destIsSBBR || startedOnSBGOGround;
         const headingToSBBR = angleDiff(track, brgToSBBR) <= 20;
         const approachingFromSBGO =
+          !blockDivertToForNormalOps &&
+          destIsSBGO &&
           state.wasLowNearSBGO &&
-          angleDiff(track, 55) <= 28 &&
-          angleDiff(track, brgToSBBR) <= 22 &&
-          distSBBR < first.distSBBR - 2.0;
+          distSBGO >= 16 &&
+          distSBGO > first.distSBGO + 4.0 &&
+          distSBBR <= 74 &&
+          distSBBR < first.distSBBR - 4.0 &&
+          angleDiff(track, 50) <= 28 &&
+          headingToSBBR &&
+          (vrate >= 250 || alt >= 10000 || distSBBR <= 45);
 
         const plannedApt = destKnownNotSBBR ? AIRPORTS_LOOKUP[route.destination] : null;
         const brgToPlannedDest = plannedApt ? bearingDeg(ac.lat, ac.lon, plannedApt.lat, plannedApt.lon) : null;
@@ -770,6 +788,7 @@
         if (
           settings.enableDivertTo &&
           detectedType === "NORMAL" &&
+          !blockDivertToForNormalOps &&
           (approachingFromSBGO || drasticDivertToSBBR)
         ) {
           detectedType = "DIVERT_TO_SBBR";
@@ -786,7 +805,14 @@
             detectedType = state.statusType;
             alternateTarget = state.alternateTarget;
             reason = state.reason;
-          } else if (state.statusType === "DIVERT_TO_SBBR" && (state.wasLowNearSBGO || abandonedPlannedRoute) && angleDiff(track, brgToSBBR) <= 22 && distSBBR <= 95) {
+          } else if (
+            state.statusType === "DIVERT_TO_SBBR" &&
+            !blockDivertToForNormalOps &&
+            distSBGO >= 16 &&
+            distSBBR <= 78 &&
+            (state.wasLowNearSBGO || abandonedPlannedRoute) &&
+            angleDiff(track, brgToSBBR) <= 22
+          ) {
             detectedType = state.statusType;
             alternateTarget = "SBBR";
             reason = state.reason;
@@ -962,14 +988,14 @@
           squawk: "4312"
         },
         {
-          // 4. TAM3804: Em Órbita de Espera (Holding) norte TMA SBBR
+          // 4. TAM3804: Em Órbita de Espera (Holding) norte TMA SBBR (~40 NM)
           hex: "e48380",
           flight: "TAM3804",
           r: "PR-TYF",
           t: "A321",
           origin: "SBSV",
           destination: "SBBR",
-          lat: -15.52,
+          lat: -15.20,
           lon: -47.82,
           alt: 12000,
           gs: 225,
@@ -979,15 +1005,15 @@
           squawk: "4155"
         },
         {
-          // 5. GLO1910: Em Órbita de Espera (Holding) sul TMA SBBR
+          // 5. GLO1910: Em Órbita de Espera (Holding) sul TMA SBBR (~43 NM)
           hex: "e49191",
           flight: "GLO1910",
           r: "PR-VBF",
           t: "B38M",
           origin: "SBSP",
           destination: "SBBR",
-          lat: -16.24,
-          lon: -48.10,
+          lat: -16.58,
+          lon: -48.05,
           alt: 14000,
           gs: 230,
           track: 270,
@@ -1003,8 +1029,8 @@
           t: "E195",
           origin: "SBGR",
           destination: "SBGO",
-          lat: -16.45,
-          lon: -48.88,
+          lat: -16.54,
+          lon: -49.08,
           alt: 8400,
           gs: 260,
           track: 55,
