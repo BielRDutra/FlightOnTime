@@ -425,17 +425,28 @@ def _sync_apk_from_origin(force: bool = False) -> str:
 
 def get_apk_status_payload(port: int, sync: bool = False) -> dict:
     """Retorna metadados de disponibilidade e links diretos do APK Android."""
-    ready, _, _ = _get_apk_info()
+    render_url = (os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+    is_render = bool(os.environ.get("RENDER") or render_url)
+
+    ready, size_bytes, source_kind = _get_apk_info()
     sync_note = ""
-    if sync or not ready:
+    if is_render:
+        sync_note = (
+            "APK pronto para download direto."
+            if ready
+            else "APK ainda não publicado neste deploy."
+        )
+    elif sync or not ready:
         sync_note = _sync_apk_from_origin(force=sync)
         ready, size_bytes, source_kind = _get_apk_info()
     else:
-        _, size_bytes, source_kind = _get_apk_info()
         sync_note = "APK local pronto para download."
 
-    lan_ip = _get_lan_ip()
-    lan_base = f"http://{lan_ip}:{port}"
+    if render_url:
+        lan_base = render_url
+    else:
+        lan_ip = _get_lan_ip()
+        lan_base = f"http://{lan_ip}:{port}"
     size_mb = round(size_bytes / (1024 * 1024), 2) if size_bytes > 0 else 0.0
 
     return {
@@ -536,6 +547,17 @@ class RadarRequestHandler(SimpleHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(HTTPStatus.NO_CONTENT)
         self.end_headers()
+
+    def do_HEAD(self):
+        path = self.path.split("?", 1)[0]
+        if path == "/api/health":
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            return
+        if path == "/":
+            self.path = "/index.html"
+        super().do_HEAD()
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
@@ -732,7 +754,7 @@ def main():
 
     ThreadingHTTPServer.allow_reuse_address = True
     server = ThreadingHTTPServer(("0.0.0.0", port), RadarRequestHandler)
-    print(f"BSB Alternados Radar rodando em http://localhost:{port}", flush=True)
+    print(f"Flight on time rodando em http://0.0.0.0:{port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -1,0 +1,2 @@
+# Flight on time utiliza apenas a biblioteca padrão do Python 3 (stdlib).
+# Nenhuma dependência externa é necessária para executar server.py.
