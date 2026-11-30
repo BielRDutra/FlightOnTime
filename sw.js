@@ -1,11 +1,12 @@
-const CACHE_NAME = "bsb-alternados-v3";
+const CACHE_NAME = "bsb-alternados-v4";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
   "/styles.css",
   "/app.js",
   "/manifest.json",
-  "/icon.svg"
+  "/icon.svg",
+  "/logo-sylva.png"
 ];
 
 self.addEventListener("install", (event) => {

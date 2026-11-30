@@ -45,7 +45,8 @@ val syncWebAssets by tasks.registering(Copy::class) {
             "app.js",
             "manifest.json",
             "sw.js",
-            "icon.svg"
+            "icon.svg",
+            "logo-sylva.png"
         )
     }
     into(layout.projectDirectory.dir("src/main/assets"))
