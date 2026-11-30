@@ -2395,6 +2395,27 @@ html, body {
   object-fit: contain;
 }
 
+.loader-sylva-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.sylva-pill-loader {
+  background: rgba(248, 250, 252, 0.96);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  border-radius: 12px;
+  padding: 6px 14px;
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.55);
+}
+
+.sylva-pill-loader img {
+  height: 42px;
+}
+
 .loader-sylva-footer {
   display: flex;
   align-items: center;
@@ -2461,5 +2482,9 @@ html, body {
 
   .sylva-pill-map img {
     height: 20px;
+  }
+
+  .sylva-pill-loader img {
+    height: 34px;
   }
 }
