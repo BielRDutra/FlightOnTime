@@ -1,23 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Cone de varredura de radar NE e linha guia -->
+    <path
+        android:fillColor="#22D3EE"
+        android:fillAlpha="0.22"
+        android:pathData="M54,54 L60.03,25.63 A29,29 0 0,1 82.01,46.49 Z" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#06B6D4"
-        android:strokeAlpha="0.55"
-        android:strokeWidth="2.2"
-        android:pathData="M54,18 A36,36 0 1,1 53.99,18 Z" />
+        android:strokeColor="#67E8F9"
+        android:strokeAlpha="0.88"
+        android:strokeWidth="1.0"
+        android:strokeLineCap="round"
+        android:pathData="M54,54 L74.14,33.14" />
+
+    <!-- Eixos em cruz -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#38BDF8"
-        android:strokeAlpha="0.45"
-        android:strokeWidth="1.8"
-        android:pathData="M54,30 A24,24 0 1,1 53.99,30 Z" />
+        android:strokeAlpha="0.16"
+        android:strokeWidth="0.5"
+        android:pathData="M25,54 L83,54 M54,25 L54,83" />
+
+    <!-- Anéis concêntricos do radar -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeAlpha="0.30"
+        android:strokeWidth="0.9"
+        android:pathData="M54,25 A29,29 0 1,1 53.99,25 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#22D3EE"
+        android:strokeAlpha="0.38"
+        android:strokeWidth="0.8"
+        android:pathData="M54,33 A21,21 0 1,1 53.99,33 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeAlpha="0.24"
+        android:strokeWidth="0.6"
+        android:pathData="M54,41 A13,13 0 1,1 53.99,41 Z" />
+
+    <!-- Marcações cardeais -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeAlpha="0.72"
+        android:strokeWidth="1.0"
+        android:strokeLineCap="round"
+        android:pathData="M54,23.5 L54,26.5 M81.5,54 L84.5,54 M54,81.5 L54,84.5 M23.5,54 L26.5,54" />
+
+    <!-- Arco cronômetro dourado "On Time" (quadrante NE) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FBBF24"
+        android:strokeAlpha="0.30"
+        android:strokeWidth="4.0"
+        android:strokeLineCap="round"
+        android:pathData="M54,25 A29,29 0 0,1 83,54" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FBBF24"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:pathData="M54,25 A29,29 0 0,1 83,54" />
+    <path
+        android:fillColor="#FDE68A"
+        android:pathData="M54,23.8 A1.2,1.2 0 1,1 53.99,23.8 Z" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M83,52.8 A1.2,1.2 0 1,1 82.99,52.8 Z" />
+
+    <!-- Alvo principal verde-esmeralda e alvo secundário -->
+    <path
+        android:fillColor="#34D399"
+        android:fillAlpha="0.25"
+        android:pathData="M71.5,33.7 A2.8,2.8 0 1,1 71.49,33.7 Z" />
+    <path
+        android:fillColor="#34D399"
+        android:strokeColor="#ECFDF5"
+        android:strokeWidth="0.5"
+        android:pathData="M71.5,35 A1.5,1.5 0 1,1 71.49,35 Z" />
     <path
         android:fillColor="#FBBF24"
-        android:strokeColor="#0F172A"
-        android:strokeWidth="1.5"
-        android:pathData="M54,27 L58,45 L76,53 L76,58 L58,54 L58,68 L64,73 L64,77 L54,74 L44,77 L44,73 L50,68 L50,54 L32,58 L32,53 L50,45 Z" />
+        android:pathData="M67.5,65.5 A1.0,1.0 0 1,1 67.49,65.5 Z" />
+
+    <!-- Pistas paralelas de Brasília SBBR (11L / 11R) -->
+    <group
+        android:pivotX="54"
+        android:pivotY="72.5"
+        android:rotation="14">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#38BDF8"
+            android:strokeAlpha="0.90"
+            android:strokeWidth="1.2"
+            android:strokeLineCap="round"
+            android:pathData="M44.5,70.5 L63.5,70.5 M44.5,74.5 L63.5,74.5" />
+    </group>
+
+    <!-- Trilha de voo curva -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeAlpha="0.62"
+        android:strokeWidth="1.3"
+        android:strokeLineCap="round"
+        android:pathData="M34,70 Q40.5,65.5 47,59" />
+
+    <!-- Jato comercial estilizado em dois tons (44° NE) -->
+    <group
+        android:translateX="54"
+        android:translateY="53"
+        android:rotation="44">
+        <path
+            android:fillColor="#BAE6FD"
+            android:pathData="M0,-15.5 C1.4,-14 2.1,-10.8 2.1,-6.4 L2.1,-3.2 L15.2,3.5 C15.8,3.8 15.8,4.7 15.2,5.1 L14,5.7 L2.1,1.8 L2.1,8.2 L6.8,11.6 C7.2,11.9 7.2,12.6 6.6,12.9 L5.6,13.4 L1.6,11.5 L0.6,14 L0,14.5 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M0,-15.5 C-1.4,-14 -2.1,-10.8 -2.1,-6.4 L-2.1,-3.2 L-15.2,3.5 C-15.8,3.8 -15.8,4.7 -15.2,5.1 L-14,5.7 L-2.1,1.8 L-2.1,8.2 L-6.8,11.6 C-7.2,11.9 -7.2,12.6 -6.6,12.9 L-5.6,13.4 L-1.6,11.5 L-0.6,14 L0,14.5 Z" />
+        <path
+            android:fillColor="#0C4A6E"
+            android:fillAlpha="0.72"
+            android:pathData="M-0.9,-10.8 Q0,-11.8 0.9,-10.8 Q0.4,-9.9 0,-9.9 Q-0.4,-9.9 -0.9,-10.8 Z" />
+    </group>
 </vector>

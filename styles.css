@@ -73,20 +73,30 @@ html, body {
 
 .brand-logo {
   position: relative;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  padding: 0;
   background: rgba(6, 182, 212, 0.12);
-  border: 1px solid rgba(6, 182, 212, 0.35);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  box-shadow: 0 4px 16px rgba(6, 182, 212, 0.24);
   color: var(--cyan);
   display: grid;
   place-items: center;
+  flex-shrink: 0;
+}
+
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 11px;
 }
 
 .radar-ping {
   position: absolute;
   inset: -3px;
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px solid var(--cyan);
   opacity: 0;
   animation: radarRing 2.4s infinite ease-out;

@@ -1,17 +1,174 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#0f2537"/>
-      <stop offset="100%" stop-color="#070b14"/>
+    <radialGradient id="bgAvionic" cx="46%" cy="38%" r="68%">
+      <stop offset="0%" stop-color="#13314d"/>
+      <stop offset="55%" stop-color="#0a192e"/>
+      <stop offset="100%" stop-color="#050a14"/>
     </radialGradient>
+
+    <linearGradient id="glassSheen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.16"/>
+      <stop offset="42%" stop-color="#38bdf8" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#020617" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="borderMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#0ea5e9" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.55"/>
+    </linearGradient>
+
+    <linearGradient id="sweepGrad" x1="256" y1="256" x2="410" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.05"/>
+      <stop offset="65%" stop-color="#22d3ee" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#67e8f9" stop-opacity="0.46"/>
+    </linearGradient>
+
+    <linearGradient id="onTimeGold" x1="256" y1="60" x2="452" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="52%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+
+    <linearGradient id="flightTrail" x1="118" y1="364" x2="226" y2="278" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>
+      <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#e0f2fe" stop-opacity="0.95"/>
+    </linearGradient>
+
+    <filter id="glowGold" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="glowCyan" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="planeShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#020617" flood-opacity="0.65"/>
+    </filter>
   </defs>
-  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
-  <circle cx="256" cy="256" r="196" fill="none" stroke="#06b6d4" stroke-opacity="0.3" stroke-width="6"/>
-  <circle cx="256" cy="256" r="132" fill="none" stroke="#06b6d4" stroke-opacity="0.45" stroke-width="6" stroke-dasharray="14 10"/>
-  <circle cx="256" cy="256" r="68" fill="none" stroke="#ef4444" stroke-opacity="0.7" stroke-width="6"/>
-  <line x1="176" y1="242" x2="336" y2="242" stroke="#38bdf8" stroke-width="10" stroke-linecap="round"/>
-  <line x1="176" y1="270" x2="336" y2="270" stroke="#38bdf8" stroke-width="10" stroke-linecap="round"/>
-  <path d="M256 112 L274 196 L354 222 L354 244 L274 232 L274 294 L302 316 L302 332 L256 320 L210 332 L210 316 L238 294 L238 232 L158 244 L158 222 L238 196 Z" fill="#f8fafc" stroke="#ef4444" stroke-width="6" stroke-linejoin="round"/>
-  <circle cx="380" cy="132" r="34" fill="#ef4444"/>
-  <path d="M380 112 L380 138 M380 148 L380 152" stroke="#ffffff" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- Fundo squircle em vidro aviônico -->
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#bgAvionic)"/>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#glassSheen)"/>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="none" stroke="url(#borderMetal)" stroke-width="5"/>
+
+  <!-- Escopo de Radar TMA -->
+  <g id="radar-scope">
+    <!-- Cone de varredura NE -->
+    <path d="M256,256 L300,65 A196,196 0 0,1 445,204 Z" fill="url(#sweepGrad)"/>
+    <line x1="256" y1="256" x2="394" y2="118" stroke="#67e8f9" stroke-width="3.5" stroke-opacity="0.88" stroke-linecap="round" filter="url(#glowCyan)"/>
+
+    <!-- Eixos finos em cruz -->
+    <line x1="60" y1="256" x2="452" y2="256" stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.16"/>
+    <line x1="256" y1="60" x2="256" y2="452" stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.16"/>
+
+    <!-- Anéis concêntricos -->
+    <circle cx="256" cy="256" r="196" fill="none" stroke="#38bdf8" stroke-width="3" stroke-opacity="0.28"/>
+    <circle cx="256" cy="256" r="142" fill="none" stroke="#22d3ee" stroke-width="3.5" stroke-opacity="0.38" stroke-dasharray="14 11" stroke-linecap="round"/>
+    <circle cx="256" cy="256" r="86" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-opacity="0.25"/>
+
+    <!-- Marcações da bússola (4 cardeais + 8 intermediárias a cada 30°) -->
+    <g stroke="#38bdf8" stroke-linecap="round">
+      <!-- Cardeais -->
+      <line x1="256" y1="48" x2="256" y2="68" stroke-width="4.5" stroke-opacity="0.72"/>
+      <line x1="464" y1="256" x2="444" y2="256" stroke-width="4.5" stroke-opacity="0.72"/>
+      <line x1="256" y1="464" x2="256" y2="444" stroke-width="4.5" stroke-opacity="0.72"/>
+      <line x1="48" y1="256" x2="68" y2="256" stroke-width="4.5" stroke-opacity="0.72"/>
+      <!-- 30°, 60°, 120°, 150°, 210°, 240°, 300°, 330° -->
+      <line x1="354" y1="86" x2="348" y2="97" stroke-width="3" stroke-opacity="0.48"/>
+      <line x1="426" y1="158" x2="415" y2="164" stroke-width="3" stroke-opacity="0.48"/>
+      <line x1="426" y1="354" x2="415" y2="348" stroke-width="3" stroke-opacity="0.48"/>
+      <line x1="354" y1="426" x2="348" y2="415" stroke-width="3" stroke-opacity="0.48"/>
+      <line x1="158" y1="426" x2="164" y2="415" stroke-width="3" stroke-opacity="0.48"/>
+      <line x1="86" y1="354" x2="97" y2="348" stroke-width="3" stroke-opacity="0.48"/>
+      <line x1="86" y1="158" x2="97" y2="164" stroke-width="3" stroke-opacity="0.48"/>
+      <line x1="158" y1="86" x2="164" y2="97" stroke-width="3" stroke-opacity="0.48"/>
+    </g>
+
+    <!-- Arco cronômetro dourado "On Time" (quadrante superior direito) -->
+    <path d="M256,60 A196,196 0 0,1 452,256"
+          fill="none"
+          stroke="url(#onTimeGold)"
+          stroke-width="10"
+          stroke-linecap="round"
+          filter="url(#glowGold)"/>
+    <circle cx="256" cy="60" r="6" fill="#fde68a"/>
+    <circle cx="452" cy="256" r="6" fill="#f59e0b"/>
+  </g>
+
+  <!-- Alvos (blips) de radar -->
+  <g id="radar-blips">
+    <!-- Blip verde-esmeralda NE (On Time / tráfego ativo) -->
+    <circle cx="378" cy="144" r="18" fill="#34d399" fill-opacity="0.22"/>
+    <circle cx="378" cy="144" r="10" fill="#34d399" stroke="#ecfdf5" stroke-width="2.5"/>
+    <!-- Blip secundário sutil -->
+    <circle cx="348" cy="336" r="10" fill="#fbbf24" fill-opacity="0.2"/>
+    <circle cx="348" cy="336" r="5" fill="#fbbf24"/>
+  </g>
+
+  <!-- Pistas paralelas de Brasília SBBR (11L / 11R) na base do escopo -->
+  <g id="sbbr-runways" transform="rotate(14 256 384)">
+    <!-- Pista 11L -->
+    <rect x="192" y="368" width="128" height="8" rx="4" fill="#0ea5e9" fill-opacity="0.32" stroke="#38bdf8" stroke-width="2"/>
+    <line x1="204" y1="372" x2="308" y2="372" stroke="#e0f2fe" stroke-width="2" stroke-dasharray="10 8" stroke-linecap="round" stroke-opacity="0.85"/>
+    <!-- Pista 11R -->
+    <rect x="192" y="388" width="128" height="8" rx="4" fill="#0ea5e9" fill-opacity="0.32" stroke="#38bdf8" stroke-width="2"/>
+    <line x1="204" y1="392" x2="308" y2="392" stroke="#e0f2fe" stroke-width="2" stroke-dasharray="10 8" stroke-linecap="round" stroke-opacity="0.85"/>
+  </g>
+
+  <!-- Trilha de voo curva saindo do quadrante SO até a cauda -->
+  <path d="M118,364 Q162,338 206,294"
+        fill="none"
+        stroke="url(#flightTrail)"
+        stroke-width="6.5"
+        stroke-linecap="round"
+        stroke-dasharray="10 8"/>
+
+  <!-- Silhueta aerodinâmica de jato comercial inclinada a ~44° NE -->
+  <g transform="translate(256, 250) rotate(44)" filter="url(#planeShadow)">
+    <!-- Metade esquerda (iluminada branco-pérola) -->
+    <path d="M0,-106
+             C9,-96 14,-74 14,-44
+             L14,-22
+             L104,24
+             C108,26 108,32 104,35
+             L96,39
+             L14,12
+             L14,56
+             L46,79
+             C49,81 49,86 45,88
+             L38,91
+             L11,78
+             L4,95
+             L0,99 Z"
+          fill="#bae6fd"/>
+    <!-- Metade direita (sombreado azul-gelo? invertido: esquerda claro, direita azul-gelo -> desenhando lado esquerdo branco #ffffff e direito #bae6fd) -->
+    <path d="M0,-106
+             C-9,-96 -14,-74 -14,-44
+             L-14,-22
+             L-104,24
+             C-108,26 -108,32 -104,35
+             L-96,39
+             L-14,12
+             L-14,56
+             L-46,79
+             C-49,81 -49,86 -45,88
+             L-38,91
+             L-11,78
+             L-4,95
+             L0,99 Z"
+          fill="#ffffff"/>
+    <!-- Detalhe de cabine / parabrisas sutil -->
+    <path d="M-6,-74 Q0,-81 6,-74 Q3,-68 0,-68 Q-3,-68 -6,-74 Z" fill="#0c4a6e" fill-opacity="0.72"/>
+  </g>
 </svg>
