@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#070b14" />
-  <meta name="description" content="Radar ao vivo de monitoramento e alerta para voos alternando em Brasília (SBBR), arremetidas e esperas via ADS-B e METAR." />
+  <meta name="description" content="Radar ao vivo de monitoramento e alerta para órbitas de espera e arremetidas em Brasília (SBBR) via ADS-B e METAR." />
   <title>Flight on time — Alerta SBBR</title>
   <link rel="icon" type="image/svg+xml" href="/icon.svg?v=2" />
   <link rel="manifest" href="/manifest.json" />
@@ -53,7 +53,7 @@
       <div class="loader-brand">
         <div class="loader-kicker">ATC • RADAR TMA BRASÍLIA</div>
         <h2 class="loader-title">Flight on time <span class="icao-pill">SBBR</span></h2>
-        <p class="loader-subtitle">Monitoramento TMA Brasília &amp; Aeroportos Alternados</p>
+        <p class="loader-subtitle">Monitoramento TMA Brasília • Órbitas e Arremetidas</p>
       </div>
 
       <div class="loader-progress-wrap">
@@ -96,7 +96,7 @@
         </div>
         <div class="brand-text">
           <h1>Flight on time <span class="icao-pill">SBBR</span></h1>
-          <p class="subtitle">Monitoramento TMA Brasília &amp; Aeroportos Alternados (ADS-B + METAR)</p>
+          <p class="subtitle">Monitoramento TMA Brasília • Órbitas e Arremetidas (ADS-B + METAR)</p>
         </div>
       </div>
 
@@ -126,7 +126,7 @@
 
         <div class="stat-chip">
           <div>
-            <span class="stat-label">Risco Meteo Alternância</span>
+            <span class="stat-label">Risco Meteo TMA SBBR</span>
             <strong class="stat-value badge-risk-low" id="meteoRisk">BAIXO</strong>
           </div>
         </div>
@@ -144,9 +144,9 @@
           <span id="btnPushLabel">Notificações Push</span>
         </button>
 
-        <button id="btnSim" class="btn btn-warning" type="button" title="Simular cenário real de tempestade em SBBR com alternados e arremetidas">
+        <button id="btnSim" class="btn btn-warning" type="button" title="Simular cenário real de tempestade em SBBR com órbitas e arremetidas">
           <span class="btn-icon">⚡</span>
-          <span id="btnSimLabel">Simular Cenário de Alternados</span>
+          <span id="btnSimLabel">Simular Órbitas e Arremetidas</span>
         </button>
 
         <button id="btnDownloadApk" class="btn btn-apk" type="button" title="Baixar aplicativo Android (.apk) pronto para instalar">
@@ -178,7 +178,7 @@
     <div id="criticalBanner" class="critical-banner hidden" role="alert">
       <div class="critical-banner-left">
         <span class="critical-pulse">⚠ ALERTA OPERACIONAL</span>
-        <strong id="criticalBannerTitle">Voo alternando detectado</strong>
+        <strong id="criticalBannerTitle">Evento operacional detectado em SBBR</strong>
         <span id="criticalBannerDetail"></span>
       </div>
       <div class="critical-banner-actions">
@@ -197,8 +197,6 @@
         <!-- Legenda Flutuante no Mapa -->
         <div class="map-legend">
           <div class="legend-title">Legenda Radar</div>
-          <div class="legend-item"><span class="swatch swatch-divert-from"></span> Alternando DE SBBR</div>
-          <div class="legend-item"><span class="swatch swatch-divert-to"></span> Alternando PARA SBBR</div>
           <div class="legend-item"><span class="swatch swatch-goaround"></span> Arremetida (Go-Around)</div>
           <div class="legend-item"><span class="swatch swatch-holding"></span> Em Órbita / Espera</div>
           <div class="legend-item"><span class="swatch swatch-normal"></span> Tráfego Normal</div>
@@ -306,14 +304,14 @@
         <!-- Aba 1: Alertas Ativos & Histórico -->
         <div id="tab-alerts" class="tab-content active">
           <div class="tab-toolbar">
-            <span class="toolbar-info" id="alertSummaryText">Monitorando eventos em SBBR e alternados...</span>
+            <span class="toolbar-info" id="alertSummaryText">Monitorando órbitas e arremetidas em SBBR...</span>
             <button id="btnClearAlerts" class="btn btn-xs btn-ghost" type="button">Limpar Histórico</button>
           </div>
           <div id="alertsList" class="alerts-list">
             <div class="empty-state">
               <div class="empty-icon">📡</div>
-              <h4>Nenhum voo alternando detectado no momento</h4>
-              <p>O radar está analisando trajetórias, cabeceiras e boletins METAR. Você também pode clicar em <strong>Simular Cenário de Alternados</strong> para testar todos os alertas agora.</p>
+              <h4>Nenhuma órbita ou arremetida detectada no momento</h4>
+              <p>O radar está analisando trajetórias e cabeceiras na TMA Brasília. Você também pode clicar em <strong>Simular Órbitas e Arremetidas</strong> para testar os alertas agora.</p>
             </div>
           </div>
         </div>
@@ -523,22 +521,6 @@
           <div class="rules-container">
             <div class="rule-group">
               <h4>Tipos de Evento Monitorados</h4>
-              <label class="toggle-row">
-                <input type="checkbox" id="ruleDivertFrom" checked />
-                <span>
-                  <strong>Alternando DE Brasília (SBBR → Outro)</strong>
-                  <small>Voos para SBBR que desistem após aproximação/espera e apontam para SBGO, SBCF, SBUL ou SBPJ.</small>
-                </span>
-              </label>
-
-              <label class="toggle-row">
-                <input type="checkbox" id="ruleDivertTo" checked />
-                <span>
-                  <strong>Alternando PARA Brasília (Outro → SBBR)</strong>
-                  <small>Voos de outros destinos (ex.: SBGO, SBCF) que desviam para pousar em SBBR (voos normais SBGO → SBBR e chegadas em SBGO são ignorados).</small>
-                </span>
-              </label>
-
               <label class="toggle-row">
                 <input type="checkbox" id="ruleGoAround" checked />
                 <span>

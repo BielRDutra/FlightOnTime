@@ -1,5 +1,5 @@
 /* ============================================================================
- * BSB Alternados Radar — Monitoramento ADS-B & METAR de SBBR e Alternados
+ * Flight on time Radar — Monitoramento ADS-B & METAR de Órbitas e Arremetidas (SBBR)
  * ============================================================================ */
 
 (function () {
@@ -40,14 +40,14 @@
     ]
   };
 
-  const ALTERNATES = {
+  const REGIONAL_AIRPORTS = {
     SBGO: { icao: "SBGO", name: "Goiânia (Santa Genoveva)", city: "Goiânia", lat: -16.6320, lon: -49.2207, elevFt: 2450 },
     SBCF: { icao: "SBCF", name: "Confins (BH International)", city: "Confins/BH", lat: -19.6244, lon: -43.9719, elevFt: 2715 },
     SBUL: { icao: "SBUL", name: "Uberlândia (Ten. Cel. Av. César Bombonato)", city: "Uberlândia", lat: -18.8836, lon: -48.2253, elevFt: 3094 },
     SBPJ: { icao: "SBPJ", name: "Palmas (Brig. Lysias Rodrigues)", city: "Palmas", lat: -10.2915, lon: -48.3570, elevFt: 774 }
   };
 
-  const AIRPORTS_LOOKUP = Object.assign({ SBBR }, ALTERNATES, {
+  const AIRPORTS_LOOKUP = Object.assign({ SBBR }, REGIONAL_AIRPORTS, {
     SBGR: { icao: "SBGR", city: "Guarulhos", lat: -23.4356, lon: -46.4731 },
     SBSP: { icao: "SBSP", city: "Congonhas", lat: -23.6261, lon: -46.6564 },
     SBGL: { icao: "SBGL", city: "Galeão/Rio", lat: -22.8099, lon: -43.2505 },
@@ -150,18 +150,6 @@
   }
 
   const ALERT_META = {
-    DIVERT_FROM_SBBR: {
-      label: "ALTERNANDO DE SBBR",
-      color: "#ef4444",
-      ttsPrefix: "Alerta de voo alternando de Brasília",
-      priority: 4
-    },
-    DIVERT_TO_SBBR: {
-      label: "ALTERNANDO PARA SBBR",
-      color: "#a855f7",
-      ttsPrefix: "Alerta de voo alternando para Brasília",
-      priority: 3
-    },
     GO_AROUND_SBBR: {
       label: "ARREMETIDA EM SBBR",
       color: "#fb7185",
@@ -316,12 +304,8 @@
         osc.stop(now + startOffset + duration + 0.02);
       };
 
-      if (alertType === "DIVERT_FROM_SBBR" || alertType === "DIVERT_TO_SBBR") {
-        // Duplo tom aeronáutico de urgência (HI-LO-HI)
-        scheduleBeep(987.77, 0.0, 0.18, "triangle");
-        scheduleBeep(739.99, 0.21, 0.18, "triangle");
-        scheduleBeep(987.77, 0.44, 0.26, "triangle");
-      } else if (alertType === "GO_AROUND_SBBR") {
+      if (alertType === "GO_AROUND_SBBR") {
+        // Duplo tom aeronáutico de urgência para arremetida
         scheduleBeep(880, 0.0, 0.14, "sawtooth");
         scheduleBeep(1174.66, 0.17, 0.22, "sawtooth");
       } else {
@@ -417,8 +401,8 @@
 
     testAlert() {
       this.unlockAudio();
-      this.playTone("DIVERT_FROM_SBBR");
-      this.speak("Teste de alerta sonoro ativado. Radar Brasília monitorando voos alternando.");
+      this.playTone("GO_AROUND_SBBR");
+      this.speak("Teste de alerta sonoro ativado. Radar Brasília monitorando órbitas e arremetidas.");
       this.sendBrowserNotification(
         "Flight on time — Teste OK",
         "Alertas sonoros e notificações operacionais em Brasília (SBBR).",
@@ -428,7 +412,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 4. Motor Heurístico de Detecção de Alternados (FlightTrackerEngine)
+  // 4. Motor Heurístico de Detecção de Órbitas e Arremetidas (FlightTrackerEngine)
   // ---------------------------------------------------------------------------
   class FlightTrackerEngine {
     constructor(getSettings) {
@@ -455,25 +439,6 @@
       return this.routesCache.get(callsign.trim().toUpperCase()) || null;
     }
 
-    findNearestAlternateCandidate(lat, lon, track) {
-      let best = null;
-      let bestScore = Infinity;
-      for (const icao of Object.keys(ALTERNATES)) {
-        const apt = ALTERNATES[icao];
-        const dist = haversineNM(lat, lon, apt.lat, apt.lon);
-        const brg = bearingDeg(lat, lon, apt.lat, apt.lon);
-        const diff = angleDiff(track, brg);
-        if (diff <= 22) {
-          const score = diff + dist * 0.05;
-          if (score < bestScore) {
-            bestScore = score;
-            best = { airport: apt, bearingDiff: diff, distNM: dist };
-          }
-        }
-      }
-      return best;
-    }
-
     processSnapshot(rawAircraftList, onNewAlert) {
       const settings = this.getSettings();
       const now = Date.now();
@@ -490,9 +455,7 @@
         const vrate = Number(ac.baro_rate ?? 0);
 
         const distSBBR = haversineNM(ac.lat, ac.lon, SBBR.lat, SBBR.lon);
-        const distSBGO = haversineNM(ac.lat, ac.lon, ALTERNATES.SBGO.lat, ALTERNATES.SBGO.lon);
-        const brgFromSBBR = bearingDeg(SBBR.lat, SBBR.lon, ac.lat, ac.lon);
-        const brgToSBBR = bearingDeg(ac.lat, ac.lon, SBBR.lat, SBBR.lon);
+        const distSBGO = haversineNM(ac.lat, ac.lon, REGIONAL_AIRPORTS.SBGO.lat, REGIONAL_AIRPORTS.SBGO.lon);
 
         // Rota conhecida (vinda de FR24, routeset, cache ou simulação)
         let route = this.getRoute(callsign);
@@ -512,13 +475,10 @@
             callsign,
             history: [],
             minAltNearSBBR: Infinity,
-            minDistSBBR: Infinity,
             wasApproachingSBBR: false,
             wasGoAroundSBBR: false,
             wasHoldingSBBR: false,
-            wasLowNearSBGO: false,
             statusType: "NORMAL",
-            alternateTarget: null,
             reason: "Tráfego monitorado dentro dos parâmetros normais.",
             lastAlertType: null
           };
@@ -551,32 +511,18 @@
         const originIsSBBR = route && route.origin === "SBBR";
         const originIsSBGO = Boolean(route && route.origin === "SBGO");
         const destIsSBGO = Boolean(route && route.destination === "SBGO");
-        const destIsSBBR = Boolean(route && route.destination === "SBBR");
         const destKnownNotSBBR = route && route.destination && route.destination !== "---" && route.destination !== "SBBR";
         const hist = state.history;
         const first = hist[0];
-        const startedOnSBGOGround =
-          hist.some((p) => p.isGround && p.distSBGO <= 6) ||
-          (first.distSBGO <= 5 && first.alt <= 4800 && distSBGO > first.distSBGO + 2);
 
-        if (distSBBR < state.minDistSBBR) {
-          state.minDistSBBR = distSBBR;
-        }
         if (!originIsSBBR && !destKnownNotSBBR && distSBBR <= 35 && alt <= 13000) {
           state.wasApproachingSBBR = true;
           if (alt < state.minAltNearSBBR) {
             state.minAltNearSBBR = alt;
           }
         }
-        if (!originIsSBGO && !destIsSBBR && !startedOnSBGOGround && distSBGO <= 20 && alt <= 9000) {
-          state.wasLowNearSBGO = true;
-        }
-
-        // Calcula métricas de janela histórica
-        const deltaDistSBBR = distSBBR - first.distSBBR;
 
         let detectedType = "NORMAL";
-        let alternateTarget = null;
         let reason = "Operação regular na área de cobertura.";
 
         // ---------------------------------------------------------------------
@@ -699,133 +645,12 @@
           reason = `Órbita fechada entre 30 e 87 NM de Brasília (${Math.round(Math.abs(netSignedTurnDeg))}° no mesmo sentido, desloc. ${netDisplacementNM.toFixed(1)}/${pathLengthNM.toFixed(1)} NM a ${distSBBR.toFixed(1)} NM de SBBR).`;
         }
 
-        // ---------------------------------------------------------------------
-        // REGRA 3: Alternando DE Brasília (SBBR -> Outro Aeroporto)
-        // ---------------------------------------------------------------------
-        let increasingDistSteps = 0;
-        for (let i = hist.length - 1; i >= 1; i--) {
-          if (hist[i].distSBBR > hist[i - 1].distSBBR + 0.1) {
-            increasingDistSteps += 1;
-          } else {
-            break;
-          }
-        }
-
-        const priorSBBREvent =
-          !originIsSBBR &&
-          !destKnownNotSBBR &&
-          (state.wasApproachingSBBR || state.wasGoAroundSBBR || state.wasHoldingSBBR || destIsSBBR);
-        const movedOutAfterSBBR =
-          state.minDistSBBR <= 35 &&
-          distSBBR - state.minDistSBBR >= 5.0 &&
-          increasingDistSteps >= 3 &&
-          deltaDistSBBR > 3.5 &&
-          angleDiff(track, brgToSBBR) >= 100 &&
-          angleDiff(track, brgFromSBBR) <= 55;
-        const altCand = this.findNearestAlternateCandidate(ac.lat, ac.lon, track);
-        const gainedAltOrCruise =
-          alt >= state.minAltNearSBBR + 1200 ||
-          alt >= 12500 ||
-          (altCand && altCand.airport.icao === "SBGO" && vrate <= -300 && distSBBR >= 25);
-
-        if (
-          settings.enableDivertFrom &&
-          priorSBBREvent &&
-          movedOutAfterSBBR &&
-          distSBBR >= 10 &&
-          gainedAltOrCruise &&
-          (vrate >= 300 || alt >= 12500 || (altCand && altCand.airport.icao === "SBGO" && vrate <= -300 && distSBBR >= 25)) &&
-          altCand &&
-          altCand.bearingDiff <= 18
-        ) {
-          detectedType = "DIVERT_FROM_SBBR";
-          alternateTarget = altCand.airport.icao;
-          reason = `Voo ${destIsSBBR ? "com destino SBBR" : "que operou na TMA SBBR"} mudou de rota (+${(distSBBR - state.minDistSBBR).toFixed(1)} NM da aproximação) na proa ${Math.round(track)}° rumo a ${altCand.airport.icao} (${altCand.airport.city}, ${altCand.distNM.toFixed(0)} NM).`;
-        }
-
-        // ---------------------------------------------------------------------
-        // REGRA 4: Alternando PARA Brasília (Outro Aeroporto -> SBBR)
-        // Exige alteração drástica do plano de voo original, evitando falsos positivos
-        // de aeronaves em rota/descida para outros destinos (ex.: voos SBGO).
-        // ---------------------------------------------------------------------
-        const blockDivertToForNormalOps = originIsSBGO || destIsSBBR || startedOnSBGOGround;
-        const headingToSBBR = angleDiff(track, brgToSBBR) <= 20;
-        const approachingFromSBGO =
-          !blockDivertToForNormalOps &&
-          destIsSBGO &&
-          state.wasLowNearSBGO &&
-          distSBGO >= 16 &&
-          distSBGO > first.distSBGO + 4.0 &&
-          distSBBR <= 74 &&
-          distSBBR < first.distSBBR - 4.0 &&
-          angleDiff(track, 50) <= 28 &&
-          headingToSBBR &&
-          (vrate >= 250 || alt >= 10000 || distSBBR <= 45);
-
-        const plannedApt = destKnownNotSBBR ? AIRPORTS_LOOKUP[route.destination] : null;
-        const brgToPlannedDest = plannedApt ? bearingDeg(ac.lat, ac.lon, plannedApt.lat, plannedApt.lon) : null;
-        const distToPlannedNow = plannedApt ? haversineNM(ac.lat, ac.lon, plannedApt.lat, plannedApt.lon) : null;
-        const distToPlannedFirst = plannedApt ? haversineNM(first.lat, first.lon, plannedApt.lat, plannedApt.lon) : null;
-        const movingAwayFromPlanned = distToPlannedNow != null && distToPlannedFirst != null
-          ? distToPlannedNow >= distToPlannedFirst - 0.5
-          : false;
-        const maxTurnFromStart = hist.reduce((mx, p) => Math.max(mx, angleDiff(first.track, p.track)), 0);
-        const sharpCourseChange =
-          first.track != null &&
-          track != null &&
-          (angleDiff(first.track, track) >= 45 || maxTurnFromStart >= 45);
-        const abandonedPlannedRoute = brgToPlannedDest != null
-          ? (angleDiff(track, brgToPlannedDest) >= 65 || movingAwayFromPlanned)
-          : sharpCourseChange;
-        const terminalSBBRProfile =
-          distSBBR <= 28 &&
-          alt <= 11500 &&
-          gs <= 270 &&
-          vrate <= -400 &&
-          headingToSBBR;
-        const drasticDivertToSBBR = destKnownNotSBBR && abandonedPlannedRoute && terminalSBBRProfile;
-
-        if (
-          settings.enableDivertTo &&
-          detectedType === "NORMAL" &&
-          !blockDivertToForNormalOps &&
-          (approachingFromSBGO || drasticDivertToSBBR)
-        ) {
-          detectedType = "DIVERT_TO_SBBR";
-          alternateTarget = "SBBR";
-          const origDest = destKnownNotSBBR ? route.destination : "SBGO";
-          reason = approachingFromSBGO
-            ? `Voo originalmente para ${origDest} deixou a aproximação de Goiânia e segue para Brasília (SBBR) a ${distSBBR.toFixed(1)} NM.`
-            : `Desvio drástico do plano para ${origDest} (proa ${Math.round(track)}° divergindo ${brgToPlannedDest != null ? Math.round(angleDiff(track, brgToPlannedDest)) + "°" : "da rota"}) em aproximação terminal para SBBR (${distSBBR.toFixed(1)} NM, ${formatAlt(alt)}).`;
-        }
-
-        // Mantém estado de desvio confirmado caso já tenha sido detectado nesta sessão
-        if (detectedType === "NORMAL" && (state.statusType === "DIVERT_FROM_SBBR" || state.statusType === "DIVERT_TO_SBBR")) {
-          if (state.statusType === "DIVERT_FROM_SBBR" && movedOutAfterSBBR && state.alternateTarget) {
-            detectedType = state.statusType;
-            alternateTarget = state.alternateTarget;
-            reason = state.reason;
-          } else if (
-            state.statusType === "DIVERT_TO_SBBR" &&
-            !blockDivertToForNormalOps &&
-            distSBGO >= 16 &&
-            distSBBR <= 78 &&
-            (state.wasLowNearSBGO || abandonedPlannedRoute) &&
-            angleDiff(track, brgToSBBR) <= 22
-          ) {
-            detectedType = state.statusType;
-            alternateTarget = "SBBR";
-            reason = state.reason;
-          }
-        }
-
         state.statusType = detectedType;
-        state.alternateTarget = alternateTarget;
         state.reason = reason;
 
         // Dispara novo alerta se mudou para estado crítico ainda não emitido
         if (detectedType !== "NORMAL") {
-          const emitKey = `${hex}:${detectedType}:${alternateTarget || ""}`;
+          const emitKey = `${hex}:${detectedType}`;
           if (!this.emittedKeys.has(emitKey)) {
             this.emittedKeys.add(emitKey);
             const alertObj = this._createAlertObj(ac, state, route, distSBBR, alt, gs, track, vrate, now);
@@ -851,19 +676,11 @@
 
     _createAlertObj(ac, state, route, distSBBR, alt, gs, track, vrate, ts) {
       const origin = route?.origin && route.origin !== "---" ? route.origin : "---";
-      const origDest = route?.destination && route.destination !== "---" ? route.destination : (state.statusType === "DIVERT_TO_SBBR" ? "SBGO" : "SBBR");
-      const altApt = state.alternateTarget;
+      const origDest = route?.destination && route.destination !== "---" ? route.destination : "SBBR";
 
       let summary = state.reason;
       let speechText = "";
-      if (state.statusType === "DIVERT_FROM_SBBR") {
-        const city = ALTERNATES[altApt]?.city || altApt;
-        summary = `${state.callsign} desviando de Brasília (SBBR) para ${altApt} (${city})`;
-        speechText = `Alerta de voo alternando: ${state.callsign} desviando de Brasília para ${city}`;
-      } else if (state.statusType === "DIVERT_TO_SBBR") {
-        summary = `${state.callsign} (destino ${origDest}) alternando para Brasília (SBBR)`;
-        speechText = `Alerta de voo alternando: ${state.callsign}, que ia para ${origDest}, desviando para Brasília`;
-      } else if (state.statusType === "GO_AROUND_SBBR") {
+      if (state.statusType === "GO_AROUND_SBBR") {
         summary = `${state.callsign} arremeteu na aproximação de SBBR (+${Math.round(vrate)} fpm)`;
         speechText = `Alerta de arremetida em Brasília: ${state.callsign}`;
       } else if (state.statusType === "HOLDING_SBBR") {
@@ -882,7 +699,6 @@
         type: state.statusType,
         origin,
         originalDest: origDest,
-        alternateDest: altApt,
         distSBBR,
         alt,
         gs,
@@ -913,7 +729,6 @@
         origin: route?.origin || "---",
         destination: route?.destination || "---",
         statusType: state.statusType,
-        alternateTarget: state.alternateTarget,
         reason: state.reason,
         history: state.history
       };
@@ -934,7 +749,7 @@
       this.active = true;
       this.tickCount = 0;
 
-      // 7 aeronaves com trajetórias e históricos realistas na TMA Brasília e SBGO
+      // 5 aeronaves com trajetórias e históricos realistas de órbita e arremetida em SBBR
       this.fleet = [
         {
           // 1. TAM3510: Arremetida na pista 11L de SBBR
@@ -954,41 +769,24 @@
           squawk: "4121"
         },
         {
-          // 2. GLO1423: Alternando DE Brasília para Goiânia (SBGO)
-          hex: "e49023",
-          flight: "GLO1423",
-          r: "PR-GXI",
-          t: "B738",
-          origin: "SBRJ",
-          destination: "SBBR",
-          lat: -15.96,
-          lon: -48.05,
-          alt: 9800,
-          gs: 265,
-          track: 237,
-          baro_rate: 1650,
-          role: "DIVERT_SBGO",
-          squawk: "4204"
-        },
-        {
-          // 3. AZU4192: Alternando DE Brasília para Confins (SBCF)
+          // 2. AZU4192: Arremetida na pista 11R de SBBR
           hex: "e48419",
           flight: "AZU4192",
           r: "PR-YRC",
           t: "A20N",
           origin: "SBKP",
           destination: "SBBR",
-          lat: -16.12,
-          lon: -47.62,
-          alt: 13200,
-          gs: 310,
-          track: 134,
-          baro_rate: 1400,
-          role: "DIVERT_SBCF",
+          lat: -15.880,
+          lon: -48.015,
+          alt: 5300,
+          gs: 148,
+          track: 88,
+          baro_rate: -700,
+          role: "GO_AROUND_2",
           squawk: "4312"
         },
         {
-          // 4. TAM3804: Em Órbita de Espera (Holding) norte TMA SBBR (~40 NM)
+          // 3. TAM3804: Em Órbita de Espera (Holding) norte TMA SBBR (~40 NM)
           hex: "e48380",
           flight: "TAM3804",
           r: "PR-TYF",
@@ -1005,7 +803,7 @@
           squawk: "4155"
         },
         {
-          // 5. GLO1910: Em Órbita de Espera (Holding) sul TMA SBBR (~43 NM)
+          // 4. GLO1910: Em Órbita de Espera (Holding) sul TMA SBBR (~43 NM)
           hex: "e49191",
           flight: "GLO1910",
           r: "PR-VBF",
@@ -1022,24 +820,7 @@
           squawk: "4188"
         },
         {
-          // 6. AZU2841: Destino SBGO, teve aproximação frustrada em Goiânia e alterna PARA SBBR
-          hex: "e48284",
-          flight: "AZU2841",
-          r: "PR-AUJ",
-          t: "E195",
-          origin: "SBGR",
-          destination: "SBGO",
-          lat: -16.54,
-          lon: -49.08,
-          alt: 8400,
-          gs: 260,
-          track: 55,
-          baro_rate: 1350,
-          role: "DIVERT_TO_SBBR",
-          squawk: "4401"
-        },
-        {
-          // 7. FAB2580: Voo normal cruzando a região
+          // 5. FAB2580: Voo normal cruzando a região
           hex: "e40080",
           flight: "FAB2580",
           r: "FAB2580",
@@ -1095,39 +876,21 @@
           const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
           p.lat = nLat;
           p.lon = nLon;
-        } else if (p.role === "DIVERT_SBGO") {
-          if (t <= 2) {
-            // Estava na TMA SBBR antes de apontar para Goiânia
-            p.lat = -15.89 - t * 0.02;
-            p.lon = -47.96 - t * 0.03;
-            p.alt = 7800 + t * 600;
-            p.track = 237;
-            p.baro_rate = 1500;
+        } else if (p.role === "GO_AROUND_2") {
+          if (t <= 4) {
+            p.track = 88;
+            p.gs = Math.max(128, 148 - (t - 1) * 5);
+            p.baro_rate = -700;
+            p.alt = Math.max(4060, p.alt - 310);
           } else {
-            const brg = bearingDeg(p.lat, p.lon, ALTERNATES.SBGO.lat, ALTERNATES.SBGO.lon);
-            p.track = brg;
-            p.alt = Math.min(18000, p.alt + 480);
-            p.baro_rate = p.alt < 17500 ? 1400 : 0;
-            const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
-            p.lat = nLat;
-            p.lon = nLon;
+            p.track = 88;
+            p.gs = Math.min(180, p.gs + 14);
+            p.baro_rate = 1850;
+            p.alt += 620;
           }
-        } else if (p.role === "DIVERT_SBCF") {
-          if (t <= 2) {
-            p.lat = -15.95 - t * 0.03;
-            p.lon = -47.78 + t * 0.04;
-            p.alt = 10500 + t * 700;
-            p.track = 134;
-            p.baro_rate = 1600;
-          } else {
-            const brg = bearingDeg(p.lat, p.lon, ALTERNATES.SBCF.lat, ALTERNATES.SBCF.lon);
-            p.track = brg;
-            p.alt = Math.min(27000, p.alt + 520);
-            p.baro_rate = p.alt < 26500 ? 1500 : 0;
-            const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
-            p.lat = nLat;
-            p.lon = nLon;
-          }
+          const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
+          p.lat = nLat;
+          p.lon = nLon;
         } else if (p.role === "HOLDING_N") {
           // Racetrack / órbita de espera girando 55° por amostra
           p.track = (p.track + 58) % 360;
@@ -1139,29 +902,6 @@
           const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
           p.lat = nLat;
           p.lon = nLon;
-        } else if (p.role === "DIVERT_TO_SBBR") {
-          if (t <= 2) {
-            // Baixa altitude perto de Goiânia (SBGO) antes de seguir para SBBR
-            p.lat = -16.58 + t * 0.05;
-            p.lon = -49.12 + t * 0.08;
-            p.alt = 6200 + t * 900;
-            p.track = 55;
-            p.baro_rate = 1600;
-          } else {
-            const brg = bearingDeg(p.lat, p.lon, SBBR.lat, SBBR.lon);
-            p.track = brg;
-            const dSBBR = haversineNM(p.lat, p.lon, SBBR.lat, SBBR.lon);
-            if (dSBBR > 45) {
-              p.alt = Math.min(17000, p.alt + 450);
-              p.baro_rate = 1200;
-            } else {
-              p.alt = Math.max(5500, p.alt - 450);
-              p.baro_rate = -1100;
-            }
-            const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
-            p.lat = nLat;
-            p.lon = nLon;
-          }
         } else {
           const [nLat, nLon] = projectPoint(p.lat, p.lon, p.track, p.gs * dtHours);
           p.lat = nLat;
@@ -1440,8 +1180,8 @@
         }).addTo(this.ringsLayer);
       });
 
-      // Pins azuis estilo FR24 para SBBR e Alternados
-      const allApts = [SBBR, ...Object.values(ALTERNATES)];
+      // Pins azuis estilo FR24 para SBBR e aeroportos regionais
+      const allApts = [SBBR, ...Object.values(REGIONAL_AIRPORTS)];
       allApts.forEach((apt) => {
         const isMain = apt.icao === "SBBR";
         const iata = IATA_BY_ICAO[apt.icao] || apt.icao;
@@ -1530,13 +1270,13 @@
           }
         }
 
-        // Vetor tracejado até aeroporto alternado ou destino selecionado
-        const destCode = fl.alternateTarget || (isSelected ? fl.destination : null);
+        // Vetor tracejado até o aeroporto de destino selecionado
+        const destCode = isSelected ? fl.destination : null;
         if (destCode && AIRPORTS_LOOKUP[destCode]) {
           const targetApt = AIRPORTS_LOOKUP[destCode];
           L.polyline([[fl.lat, fl.lon], [targetApt.lat, targetApt.lon]], {
-            color: fl.alternateTarget ? meta.color : "#fbbf24",
-            weight: fl.alternateTarget ? 2.2 : 1.6,
+            color: "#fbbf24",
+            weight: 1.6,
             opacity: 0.85,
             dashArray: "6 8",
             interactive: false
@@ -1701,7 +1441,7 @@
       });
 
       // Aeroportos
-      [SBBR, ...Object.values(ALTERNATES)].forEach((apt) => {
+      [SBBR, ...Object.values(REGIONAL_AIRPORTS)].forEach((apt) => {
         const pt = this._latLonToCanvas(apt.lat, apt.lon, w, h);
         ctx.fillStyle = apt.icao === "SBBR" ? "#06b6d4" : "#94a3b8";
         ctx.beginPath();
@@ -1711,7 +1451,7 @@
         ctx.fillText(apt.icao, pt.x + 7, pt.y + 4);
       });
 
-      // Aeronaves, trilhas e vetores
+      // Aeronaves e trilhas
       for (const fl of this.latestFlights) {
         const meta = ALERT_META[fl.statusType] || ALERT_META.NORMAL;
         const color = meta.color;
@@ -1727,20 +1467,6 @@
             else ctx.lineTo(cPt.x, cPt.y);
           });
           ctx.stroke();
-        }
-
-        if (fl.alternateTarget && AIRPORTS_LOOKUP[fl.alternateTarget]) {
-          const tgt = AIRPORTS_LOOKUP[fl.alternateTarget];
-          const tPt = this._latLonToCanvas(tgt.lat, tgt.lon, w, h);
-          ctx.save();
-          ctx.setLineDash([5, 6]);
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(pt.x, pt.y);
-          ctx.lineTo(tPt.x, tPt.y);
-          ctx.stroke();
-          ctx.restore();
         }
 
         // Ícone da aeronave
@@ -3215,8 +2941,6 @@
   class BSBAlternadosApp {
     constructor() {
       this.settings = {
-        enableDivertFrom: true,
-        enableDivertTo: true,
         enableGoAround: true,
         enableHolding: true,
         soundEnabled: true,
@@ -3624,8 +3348,6 @@
           this.settings[key] = el.checked;
         });
       };
-      bindCheck("ruleDivertFrom", "enableDivertFrom");
-      bindCheck("ruleDivertTo", "enableDivertTo");
       bindCheck("ruleGoAround", "enableGoAround");
       bindCheck("ruleHolding", "enableHolding");
       bindCheck("ruleSoundEnabled", "soundEnabled");
@@ -3703,7 +3425,7 @@
 
       const btnSim = document.getElementById("btnSim");
       btnSim.classList.remove("sim-active");
-      document.getElementById("btnSimLabel").textContent = "Simular Cenário de Alternados";
+      document.getElementById("btnSimLabel").textContent = "Simular Órbitas e Arremetidas";
 
       this.setSourceIndicator("Conectando ADS-B...", "live");
       if (!this._initialBootDone) {
@@ -3717,7 +3439,7 @@
             const pct = metarFinished ? 100 : 75;
             const msg = metarFinished
               ? "Radar SBBR operacional!"
-              : "Carregando boletins METAR de Brasília e alternados...";
+              : "Carregando boletins METAR da região de Brasília...";
             this._updateInitialLoader(pct, msg, {
               "step-map": "done",
               "step-adsb": "done",
@@ -4069,14 +3791,12 @@
       }
       this.dispatcher.dispatch(alertObj);
 
-      // Mostra banner crítico para alternâncias e arremetidas
-      if (alertObj.type !== "HOLDING_SBBR" || this.tracker.activeAlerts.length === 1) {
-        const banner = document.getElementById("criticalBanner");
-        document.getElementById("criticalBannerTitle").textContent =
-          `${ALERT_META[alertObj.type].label} • ${alertObj.callsign}`;
-        document.getElementById("criticalBannerDetail").textContent = alertObj.summary;
-        banner.classList.remove("hidden");
-      }
+      // Mostra banner crítico para arremetidas e órbitas de espera em SBBR
+      const banner = document.getElementById("criticalBanner");
+      document.getElementById("criticalBannerTitle").textContent =
+        `${ALERT_META[alertObj.type].label} • ${alertObj.callsign}`;
+      document.getElementById("criticalBannerDetail").textContent = alertObj.summary;
+      banner.classList.remove("hidden");
     }
 
     getFilteredByAirline(flights) {
@@ -4175,14 +3895,14 @@
       document.getElementById("alertSummaryText").textContent =
         alerts.length > 0
           ? `${alerts.length} evento(s) detectado(s) na TMA Brasília`
-          : "Monitorando eventos em SBBR e alternados...";
+          : "Monitorando órbitas e arremetidas em SBBR...";
 
       if (!alerts.length) {
         list.innerHTML = `
           <div class="empty-state">
             <div class="empty-icon">📡</div>
-            <h4>Nenhum voo alternando detectado no momento</h4>
-            <p>O radar está analisando trajetórias, cabeceiras e boletins METAR. Você também pode clicar em <strong>Simular Cenário de Alternados</strong> para testar todos os alertas agora.</p>
+            <h4>Nenhuma órbita ou arremetida detectada no momento</h4>
+            <p>O radar está analisando trajetórias e cabeceiras na TMA Brasília. Você também pode clicar em <strong>Simular Órbitas e Arremetidas</strong> para testar os alertas agora.</p>
           </div>
         `;
         return;
@@ -4193,9 +3913,7 @@
         const card = document.createElement("article");
         card.className = `alert-card type-${al.type}`;
 
-        const routeArrow = al.alternateDest
-          ? `${al.origin} → <span style="text-decoration:line-through;opacity:0.6">${al.originalDest}</span> → <strong>${al.alternateDest}</strong>`
-          : `${al.origin} → <strong>${al.originalDest}</strong>`;
+        const routeArrow = `${al.origin} → <strong>${al.originalDest}</strong>`;
 
         card.innerHTML = `
           <div class="alert-card-top">
@@ -4237,7 +3955,7 @@
         ) return false;
 
         if (this.searchTerm) {
-          const hay = `${fl.callsign} ${fl.registration} ${fl.airline} ${fl.origin} ${fl.destination} ${fl.alternateTarget || ""} ${fl.statusType}`.toUpperCase();
+          const hay = `${fl.callsign} ${fl.registration} ${fl.airline} ${fl.origin} ${fl.destination} ${fl.statusType}`.toUpperCase();
           if (!hay.includes(this.searchTerm)) return false;
         }
         return true;
@@ -4259,7 +3977,7 @@
           </td>
           <td>
             <span class="status-mini pill-${fl.statusType}" style="color:${meta.color};background:rgba(255,255,255,0.06)">${meta.label}</span><br/>
-            <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--text-muted)">${fl.origin} → ${fl.alternateTarget || fl.destination}</span>
+            <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--text-muted)">${fl.origin} → ${fl.destination}</span>
           </td>
           <td style="font-family:var(--font-mono)">
             ${formatAlt(fl.alt)}<br/>
@@ -4300,7 +4018,7 @@
       document.getElementById("selMeta").textContent = `${fl.airline} • ${fl.aircraftType} • ${fl.registration}`;
 
       const originCode = fl.origin && fl.origin !== "---" ? fl.origin : "---";
-      const targetDest = fl.alternateTarget || (fl.destination && fl.destination !== "---" ? fl.destination : "---");
+      const targetDest = fl.destination && fl.destination !== "---" ? fl.destination : "---";
       const originEl = document.getElementById("selRouteOrigin");
       const destEl = document.getElementById("selRouteDest");
       const progEl = document.getElementById("selProgressFill");
@@ -4319,20 +4037,14 @@
           pct = Math.max(5, Math.min(98, Math.round((1 - remDist / totalDist) * 100)));
         }
         if (routeSubEl) {
-          routeSubEl.textContent = fl.alternateTarget
-            ? `Alternando de ${fl.destination} → ${fl.alternateTarget} (${remDist.toFixed(0)} NM restantes)`
-            : `${pct}% da rota • ${remDist.toFixed(0)} NM para ${targetDest}`;
+          routeSubEl.textContent = `${pct}% da rota • ${remDist.toFixed(0)} NM para ${targetDest}`;
         }
       } else if (routeSubEl) {
-        routeSubEl.textContent = fl.alternateTarget
-          ? `Alternando de ${fl.destination} para ${fl.alternateTarget}`
-          : `Distância de Brasília: ${fl.distSBBR.toFixed(1)} NM`;
+        routeSubEl.textContent = `Distância de Brasília: ${fl.distSBBR.toFixed(1)} NM`;
       }
       if (progEl) progEl.style.width = `${pct}%`;
 
-      const routeText = fl.alternateTarget
-        ? `${fl.origin} → ${fl.destination} (ALT ${fl.alternateTarget})`
-        : `${fl.origin} → ${fl.destination}`;
+      const routeText = `${fl.origin} → ${fl.destination}`;
 
       document.getElementById("selGrid").innerHTML = `
         <div class="sel-cell"><span>Rota</span><strong>${routeText}</strong></div>

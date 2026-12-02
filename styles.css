@@ -444,8 +444,6 @@ html, body {
   display: inline-block;
 }
 
-.swatch-divert-from { background: var(--red); box-shadow: 0 0 8px var(--red); }
-.swatch-divert-to { background: var(--purple); box-shadow: 0 0 8px var(--purple); }
 .swatch-goaround { background: #fb7185; box-shadow: 0 0 8px #fb7185; }
 .swatch-holding { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
 .swatch-normal { background: #fbbf24; box-shadow: 0 0 6px rgba(251, 191, 36, 0.75); }
@@ -926,8 +924,6 @@ html, body {
   transform: translateY(-1px);
 }
 
-.alert-card.type-DIVERT_FROM_SBBR { border-left-color: var(--red); }
-.alert-card.type-DIVERT_TO_SBBR { border-left-color: var(--purple); }
 .alert-card.type-GO_AROUND_SBBR { border-left-color: #fb7185; }
 .alert-card.type-HOLDING_SBBR { border-left-color: var(--amber); }
 
@@ -948,8 +944,6 @@ html, body {
   letter-spacing: 0.03em;
 }
 
-.pill-DIVERT_FROM_SBBR { background: var(--red-soft); color: #fca5a5; }
-.pill-DIVERT_TO_SBBR { background: var(--purple-soft); color: #e9d5ff; }
 .pill-GO_AROUND_SBBR { background: rgba(251, 113, 133, 0.2); color: #fecdd3; }
 .pill-HOLDING_SBBR { background: var(--amber-soft); color: #fde68a; }
 

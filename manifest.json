@@ -1,7 +1,7 @@
 {
   "name": "Flight on time — Alerta SBBR",
   "short_name": "Flight on time",
-  "description": "Monitoramento ao vivo de voos alternando em Brasília (SBBR), arremetidas e órbitas de espera via ADS-B e METAR.",
+  "description": "Monitoramento ao vivo de órbitas de espera e arremetidas em Brasília (SBBR) via ADS-B e METAR.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#070b14",
