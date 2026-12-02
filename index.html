@@ -307,6 +307,23 @@
             <span class="toolbar-info" id="alertSummaryText">Monitorando órbitas e arremetidas em SBBR...</span>
             <button id="btnClearAlerts" class="btn btn-xs btn-ghost" type="button">Limpar Histórico</button>
           </div>
+          <div class="alert-airline-filter-bar" aria-label="Filtrar alertas por companhia aérea">
+            <div class="alert-airline-filter-head">
+              <span>Alertas por Cia:</span>
+              <small id="alertAirlineFilterStatus">Todas ativas</small>
+            </div>
+            <div id="alertAirlinePills" class="alert-airline-pills">
+              <button class="alert-airline-pill active" data-alert-airline="all" type="button">Todas</button>
+              <button class="alert-airline-pill" data-alert-airline="LATAM" type="button">LATAM</button>
+              <button class="alert-airline-pill" data-alert-airline="GOL" type="button">GOL</button>
+              <button class="alert-airline-pill" data-alert-airline="AZUL" type="button">Azul</button>
+              <button class="alert-airline-pill" data-alert-airline="VOEPASS" type="button">Voepass</button>
+              <button class="alert-airline-pill" data-alert-airline="INTL" type="button">Internac.</button>
+              <button class="alert-airline-pill" data-alert-airline="CARGO" type="button">Cargo</button>
+              <button class="alert-airline-pill" data-alert-airline="MIL" type="button">FAB</button>
+              <button class="alert-airline-pill" data-alert-airline="GA" type="button">Executiva</button>
+            </div>
+          </div>
           <div id="alertsList" class="alerts-list">
             <div class="empty-state">
               <div class="empty-icon">📡</div>
@@ -536,6 +553,25 @@
                   <small>Giro líquido ≥ 300° no mesmo sentido em circuito fechado entre os anéis de 30 e 87 NM de Brasília (exclui terminal/voos normais de SBGO).</small>
                 </span>
               </label>
+            </div>
+
+            <div class="rule-group">
+              <h4>Companhias Aéreas nos Alertas</h4>
+              <div class="rules-airline-actions">
+                <button id="btnAlertAirlinesAll" class="btn btn-xs btn-outline" type="button">Todas</button>
+                <button id="btnAlertAirlinesCommercial" class="btn btn-xs btn-outline" type="button">Só Comerciais</button>
+              </div>
+              <div class="rules-airline-grid">
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="LATAM" checked /><span>LATAM</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="GOL" checked /><span>GOL</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="AZUL" checked /><span>Azul</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="VOEPASS" checked /><span>Voepass</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="INTL" checked /><span>Internacionais</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="CARGO" checked /><span>Cargueiros</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="MIL" checked /><span>Militar / FAB</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="GA" checked /><span>Executiva / Geral</span></label>
+              </div>
+              <small class="rule-hint">Apenas alertas (som, voz, banner, push e lista) das companhias selecionadas serão exibidos e disparados.</small>
             </div>
 
             <div class="rule-group">

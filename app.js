@@ -136,6 +136,9 @@
     GA: { selectLabel: "Executiva / Geral", pillLabel: "Executiva" }
   };
 
+  const ALL_ALERT_AIRLINES = ["LATAM", "GOL", "AZUL", "VOEPASS", "INTL", "CARGO", "MIL", "GA"];
+  const COMMERCIAL_ALERT_AIRLINES = ["LATAM", "GOL", "AZUL", "VOEPASS", "INTL"];
+
   function getAirlineCategory(callsign) {
     const cs = String(callsign || "").trim().toUpperCase();
     const prefix = cs.slice(0, 3);
@@ -694,6 +697,7 @@
         hex: state.hex,
         callsign: state.callsign,
         airline: getAirlineName(state.callsign),
+        airlineCategory: getAirlineCategory(state.callsign),
         registration: ac.r || "---",
         aircraftType: ac.t || "---",
         type: state.statusType,
@@ -715,6 +719,7 @@
         hex: state.hex,
         callsign: state.callsign,
         airline: getAirlineName(state.callsign),
+        airlineCategory: getAirlineCategory(state.callsign),
         registration: ac.r || "---",
         aircraftType: ac.t || "---",
         lat: ac.lat,
@@ -2943,6 +2948,7 @@
       this.settings = {
         enableGoAround: true,
         enableHolding: true,
+        alertAirlines: this._loadAlertAirlinesPref(),
         soundEnabled: true,
         ttsEnabled: true,
         keepScreenOn: this._loadKeepScreenOnPref(),
@@ -2957,6 +2963,7 @@
       this.airlineFilter = "all";
       this.searchTerm = "";
       this.selectedHex = null;
+      this._bannerAlertCallsign = null;
       this.pollTimer = null;
       this.simTimer = null;
       this.apkPollTimer = null;
@@ -3082,6 +3089,140 @@
       } catch (_err) {
         // Ignora erro caso armazenamento local esteja indisponível
       }
+    }
+
+    _loadAlertAirlinesPref() {
+      try {
+        const raw = localStorage.getItem("bsb_alert_airlines");
+        if (!raw) return [...ALL_ALERT_AIRLINES];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [...ALL_ALERT_AIRLINES];
+        const valid = [...new Set(parsed.filter((k) => ALL_ALERT_AIRLINES.includes(k)))];
+        return valid.length > 0 ? valid : [...ALL_ALERT_AIRLINES];
+      } catch (_err) {
+        return [...ALL_ALERT_AIRLINES];
+      }
+    }
+
+    _saveAlertAirlinesPref(list) {
+      try {
+        localStorage.setItem("bsb_alert_airlines", JSON.stringify(list));
+      } catch (_err) {
+        // Ignora erro caso armazenamento local esteja indisponível
+      }
+    }
+
+    isAirlineAllowedForAlert(callsign) {
+      const selected = this.settings?.alertAirlines;
+      if (!Array.isArray(selected) || selected.length === 0) return true;
+      return selected.includes(getAirlineCategory(callsign));
+    }
+
+    getFilteredAlerts() {
+      return this.tracker.activeAlerts.filter((al) => this.isAirlineAllowedForAlert(al.callsign));
+    }
+
+    _syncAlertAirlineUI() {
+      const selected = Array.isArray(this.settings.alertAirlines) && this.settings.alertAirlines.length > 0
+        ? this.settings.alertAirlines
+        : ALL_ALERT_AIRLINES;
+      const allActive = selected.length === ALL_ALERT_AIRLINES.length;
+
+      document.querySelectorAll(".alert-airline-pill").forEach((pill) => {
+        const key = pill.dataset.alertAirline;
+        if (key === "all") {
+          pill.classList.toggle("active", allActive);
+        } else {
+          pill.classList.toggle("active", !allActive && selected.includes(key));
+        }
+      });
+
+      document.querySelectorAll(".rule-alert-airline-check").forEach((chk) => {
+        chk.checked = selected.includes(chk.dataset.alertAirline);
+      });
+
+      const statusEl = document.getElementById("alertAirlineFilterStatus");
+      if (statusEl) {
+        if (allActive) {
+          statusEl.textContent = "Todas ativas";
+        } else if (selected.length === 1) {
+          const meta = AIRLINE_FILTER_META[selected[0]];
+          statusEl.textContent = `Apenas ${meta ? meta.pillLabel : selected[0]}`;
+        } else {
+          statusEl.textContent = `${selected.length} de ${ALL_ALERT_AIRLINES.length} ativas`;
+        }
+      }
+
+      this._updateAlertAirlinePillCounts();
+    }
+
+    _updateAlertAirlinePillCounts() {
+      const counts = { all: this.tracker.activeAlerts.length };
+      for (const key of ALL_ALERT_AIRLINES) counts[key] = 0;
+      for (const al of this.tracker.activeAlerts) {
+        const cat = al.airlineCategory || getAirlineCategory(al.callsign);
+        if (counts[cat] != null) counts[cat] += 1;
+      }
+
+      document.querySelectorAll(".alert-airline-pill").forEach((pill) => {
+        const key = pill.dataset.alertAirline;
+        const cnt = counts[key] || 0;
+        if (key === "all") {
+          pill.textContent = cnt > 0 ? `Todas (${cnt})` : "Todas";
+        } else {
+          const meta = AIRLINE_FILTER_META[key];
+          if (meta) {
+            pill.textContent = cnt > 0 ? `${meta.pillLabel} (${cnt})` : meta.pillLabel;
+          }
+        }
+      });
+    }
+
+    setAlertAirlines(airlinesList) {
+      const normalized = Array.isArray(airlinesList)
+        ? [...new Set(airlinesList.filter((k) => ALL_ALERT_AIRLINES.includes(k)))]
+        : [];
+      const next = normalized.length > 0 ? normalized : [...ALL_ALERT_AIRLINES];
+
+      this.settings.alertAirlines = next;
+      this._saveAlertAirlinesPref(next);
+      this._syncAlertAirlineUI();
+
+      if (this._bannerAlertCallsign && !this.isAirlineAllowedForAlert(this._bannerAlertCallsign)) {
+        const banner = document.getElementById("criticalBanner");
+        if (banner) banner.classList.add("hidden");
+      }
+
+      const visibleAlerts = this.getFilteredAlerts();
+      document.getElementById("alertsBadge").textContent = String(visibleAlerts.length);
+      if (this.atcRadio) {
+        this.atcRadio.updateContext(this.flights, visibleAlerts);
+      }
+      this.renderAlerts();
+    }
+
+    toggleAlertAirlinePill(key) {
+      if (key === "all") {
+        this.setAlertAirlines(ALL_ALERT_AIRLINES);
+        return;
+      }
+      if (!ALL_ALERT_AIRLINES.includes(key)) return;
+
+      const current = Array.isArray(this.settings.alertAirlines)
+        ? this.settings.alertAirlines
+        : ALL_ALERT_AIRLINES;
+
+      if (current.length === ALL_ALERT_AIRLINES.length) {
+        this.setAlertAirlines([key]);
+        return;
+      }
+
+      const exists = current.includes(key);
+      const next = exists
+        ? current.filter((item) => item !== key)
+        : [...current, key];
+
+      this.setAlertAirlines(next.length > 0 ? next : ALL_ALERT_AIRLINES);
     }
 
     async setKeepScreenOn(enabled) {
@@ -3339,6 +3480,39 @@
           this.setAirlineFilter(pill.dataset.airline);
         });
       });
+
+      // Filtro de Alertas por Companhia Aérea (pills na aba Alertas + checkboxes na aba Regras)
+      document.querySelectorAll(".alert-airline-pill").forEach((pill) => {
+        pill.addEventListener("click", () => {
+          this.toggleAlertAirlinePill(pill.dataset.alertAirline);
+        });
+      });
+
+      document.querySelectorAll(".rule-alert-airline-check").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const checkedKeys = [];
+          document.querySelectorAll(".rule-alert-airline-check").forEach((el) => {
+            if (el.checked && el.dataset.alertAirline) {
+              checkedKeys.push(el.dataset.alertAirline);
+            }
+          });
+          if (checkedKeys.length === 0) {
+            chk.checked = true;
+            return;
+          }
+          this.setAlertAirlines(checkedKeys);
+        });
+      });
+
+      const btnAlertAll = document.getElementById("btnAlertAirlinesAll");
+      if (btnAlertAll) {
+        btnAlertAll.addEventListener("click", () => this.setAlertAirlines(ALL_ALERT_AIRLINES));
+      }
+      const btnAlertComm = document.getElementById("btnAlertAirlinesCommercial");
+      if (btnAlertComm) {
+        btnAlertComm.addEventListener("click", () => this.setAlertAirlines(COMMERCIAL_ALERT_AIRLINES));
+      }
+      this._syncAlertAirlineUI();
 
       // Regras & Limiares
       const bindCheck = (id, key) => {
@@ -3786,11 +3960,15 @@
     }
 
     _handleNewAlert(alertObj) {
+      if (!this.isAirlineAllowedForAlert(alertObj.callsign)) {
+        return;
+      }
       if (this.atcRadio) {
         this.atcRadio.duck(5000);
       }
       this.dispatcher.dispatch(alertObj);
 
+      this._bannerAlertCallsign = alertObj.callsign;
       // Mostra banner crítico para arremetidas e órbitas de espera em SBBR
       const banner = document.getElementById("criticalBanner");
       document.getElementById("criticalBannerTitle").textContent =
@@ -3871,13 +4049,15 @@
 
     _refreshViews() {
       const airlineFlights = this.getFilteredByAirline(this.flights);
+      const visibleAlerts = this.getFilteredAlerts();
       this._updateAirlineCounters(airlineFlights.length);
+      this._updateAlertAirlinePillCounts();
       this._updateActiveRunway();
-      document.getElementById("alertsBadge").textContent = String(this.tracker.activeAlerts.length);
+      document.getElementById("alertsBadge").textContent = String(visibleAlerts.length);
       document.getElementById("lastUpdateLabel").textContent = `Atualizado ${formatTime(Date.now())}`;
 
       if (this.atcRadio) {
-        this.atcRadio.updateContext(this.flights, this.tracker.activeAlerts);
+        this.atcRadio.updateContext(this.flights, visibleAlerts);
       }
       this.radar.updateFlights(airlineFlights);
       this.renderAlerts();
@@ -3891,20 +4071,45 @@
 
     renderAlerts() {
       const list = document.getElementById("alertsList");
-      const alerts = this.tracker.activeAlerts;
-      document.getElementById("alertSummaryText").textContent =
-        alerts.length > 0
+      const allAlerts = this.tracker.activeAlerts;
+      const alerts = this.getFilteredAlerts();
+      this._updateAlertAirlinePillCounts();
+      document.getElementById("alertsBadge").textContent = String(alerts.length);
+
+      const summaryEl = document.getElementById("alertSummaryText");
+      if (alerts.length > 0) {
+        summaryEl.textContent = allAlerts.length === alerts.length
           ? `${alerts.length} evento(s) detectado(s) na TMA Brasília`
-          : "Monitorando órbitas e arremetidas em SBBR...";
+          : `${alerts.length} de ${allAlerts.length} evento(s) (filtrado por Cia)`;
+      } else if (allAlerts.length > 0) {
+        summaryEl.textContent = `0 exibido(s) (${allAlerts.length} oculto(s) pelo filtro)`;
+      } else {
+        summaryEl.textContent = "Monitorando órbitas e arremetidas em SBBR...";
+      }
 
       if (!alerts.length) {
-        list.innerHTML = `
-          <div class="empty-state">
-            <div class="empty-icon">📡</div>
-            <h4>Nenhuma órbita ou arremetida detectada no momento</h4>
-            <p>O radar está analisando trajetórias e cabeceiras na TMA Brasília. Você também pode clicar em <strong>Simular Órbitas e Arremetidas</strong> para testar os alertas agora.</p>
-          </div>
-        `;
+        if (allAlerts.length > 0) {
+          list.innerHTML = `
+            <div class="empty-state">
+              <div class="empty-icon">✈️</div>
+              <h4>Nenhum alerta para as companhias selecionadas</h4>
+              <p>Há <strong>${allAlerts.length}</strong> alerta(s) ativo(s) de outras companhias ocultos pelo filtro atual.</p>
+              <button id="btnResetAlertAirlineFilter" class="btn btn-sm btn-outline" type="button" style="margin-top:8px">Mostrar Todas as Companhias</button>
+            </div>
+          `;
+          const resetBtn = document.getElementById("btnResetAlertAirlineFilter");
+          if (resetBtn) {
+            resetBtn.addEventListener("click", () => this.setAlertAirlines(ALL_ALERT_AIRLINES));
+          }
+        } else {
+          list.innerHTML = `
+            <div class="empty-state">
+              <div class="empty-icon">📡</div>
+              <h4>Nenhuma órbita ou arremetida detectada no momento</h4>
+              <p>O radar está analisando trajetórias e cabeceiras na TMA Brasília. Você também pode clicar em <strong>Simular Órbitas e Arremetidas</strong> para testar os alertas agora.</p>
+            </div>
+          `;
+        }
         return;
       }
 

@@ -1076,6 +1076,105 @@ html, body {
 .airline-pill[data-airline="MIL"].active { border-color: #22c55e; background: rgba(34, 197, 94, 0.2); color: #86efac; }
 .airline-pill[data-airline="GA"].active { border-color: #94a3b8; background: rgba(148, 163, 184, 0.2); color: #e2e8f0; }
 
+/* Filtro de Alertas por Companhia Aérea */
+.alert-airline-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.alert-airline-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.alert-airline-filter-head small {
+  font-weight: 600;
+  color: var(--cyan);
+}
+
+.alert-airline-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.alert-airline-pill {
+  background: rgba(9, 14, 27, 0.9);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 0.69rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.alert-airline-pill:hover {
+  border-color: rgba(251, 191, 36, 0.55);
+  color: var(--text-main);
+}
+
+.alert-airline-pill.active {
+  border-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.16);
+  color: #fde68a;
+}
+
+.alert-airline-pill[data-alert-airline="LATAM"].active { border-color: #e11d48; background: rgba(225, 29, 72, 0.2); color: #fda4af; }
+.alert-airline-pill[data-alert-airline="GOL"].active { border-color: #f97316; background: rgba(249, 115, 22, 0.2); color: #fdba74; }
+.alert-airline-pill[data-alert-airline="AZUL"].active { border-color: #0ea5e9; background: rgba(14, 165, 233, 0.2); color: #7dd3fc; }
+.alert-airline-pill[data-alert-airline="VOEPASS"].active { border-color: #eab308; background: rgba(234, 179, 8, 0.2); color: #fef08a; }
+.alert-airline-pill[data-alert-airline="INTL"].active { border-color: #a855f7; background: rgba(168, 85, 247, 0.2); color: #d8b4fe; }
+.alert-airline-pill[data-alert-airline="CARGO"].active { border-color: #14b8a6; background: rgba(20, 184, 166, 0.2); color: #99f6e4; }
+.alert-airline-pill[data-alert-airline="MIL"].active { border-color: #22c55e; background: rgba(34, 197, 94, 0.2); color: #86efac; }
+.alert-airline-pill[data-alert-airline="GA"].active { border-color: #94a3b8; background: rgba(148, 163, 184, 0.2); color: #e2e8f0; }
+
+.rules-airline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rules-airline-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+
+.airline-check-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(9, 14, 27, 0.7);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  font-size: 0.78rem;
+  color: var(--text-main);
+}
+
+.airline-check-chip input {
+  accent-color: var(--cyan);
+}
+
+.rule-hint {
+  color: var(--text-dim);
+  font-size: 0.71rem;
+  line-height: 1.35;
+}
+
 .flights-table-wrap {
   flex: 1;
   overflow-y: auto;
