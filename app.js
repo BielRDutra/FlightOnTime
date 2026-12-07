@@ -258,6 +258,24 @@
     return new Date(ts).toLocaleTimeString("pt-BR", { hour12: false });
   }
 
+  // Segurança: escapa dados vindos de APIs externas antes de inseri-los em HTML (anti-XSS)
+  const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
+  }
+
+  // Aceita somente URLs http(s) para streams externos colados pelo usuário
+  function sanitizeStreamUrl(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    try {
+      const u = new URL(raw);
+      return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
+    } catch (_e) {
+      return "";
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // 3. Módulo de Alerta Sonoro, Voz (TTS) & Notificações
   // ---------------------------------------------------------------------------
@@ -1291,8 +1309,8 @@
         const svgPlane = getAircraftSvgByType(fl.aircraftType, color, rot, isSelected, isAlert);
         const flText = fl.isGround ? "GND" : `FL${String(Math.round(fl.alt / 100)).padStart(3, "0")}`;
         const labelText = isSelected
-          ? `${fl.callsign} • ${flText} • ${Math.round(fl.gs)}kt`
-          : fl.callsign;
+          ? `${escapeHtml(fl.callsign)} • ${flText} • ${Math.round(fl.gs)}kt`
+          : escapeHtml(fl.callsign);
 
         const html = `
           <div class="fr24-plane-marker" style="color:${color}">
@@ -2595,7 +2613,7 @@
         if (channel === "CUSTOM_STREAM" && !this.customUrl) {
           const urlInput = document.getElementById("atcCustomUrl");
           if (urlInput && urlInput.value.trim()) {
-            this.customUrl = urlInput.value.trim();
+            this.customUrl = sanitizeStreamUrl(urlInput.value);
           }
         }
         this._startTransmitters();
@@ -2604,7 +2622,7 @@
     }
 
     playCustomStream(url) {
-      this.customUrl = String(url || "").trim();
+      this.customUrl = sanitizeStreamUrl(url);
       this.selectChannel("CUSTOM_STREAM", "STREAM", "Stream ao Vivo Externo");
       this.start();
     }
@@ -2621,7 +2639,7 @@
       if (this.channel === "CUSTOM_STREAM" && !this.customUrl) {
         const urlInput = document.getElementById("atcCustomUrl");
         if (urlInput && urlInput.value.trim()) {
-          this.customUrl = urlInput.value.trim();
+          this.customUrl = sanitizeStreamUrl(urlInput.value);
         } else {
           this._appendLog("STREAM", "Cole um link de stream MP3/YouTube no campo acima ou escolha uma frequência real de Brasília.");
           this.selectChannel("BSB_1285");
@@ -4118,7 +4136,7 @@
         const card = document.createElement("article");
         card.className = `alert-card type-${al.type}`;
 
-        const routeArrow = `${al.origin} → <strong>${al.originalDest}</strong>`;
+        const routeArrow = `${escapeHtml(al.origin)} → <strong>${escapeHtml(al.originalDest)}</strong>`;
 
         card.innerHTML = `
           <div class="alert-card-top">
@@ -4126,8 +4144,8 @@
             <span class="alert-time">${formatTime(al.ts)}</span>
           </div>
           <div class="alert-flight-row">
-            <span class="alert-callsign">${al.callsign}</span>
-            <span class="alert-airline">${al.airline} • ${al.aircraftType} (${al.registration})</span>
+            <span class="alert-callsign">${escapeHtml(al.callsign)}</span>
+            <span class="alert-airline">${escapeHtml(al.airline)} • ${escapeHtml(al.aircraftType)} (${escapeHtml(al.registration)})</span>
           </div>
           <div class="alert-route-box">${routeArrow}</div>
           <div class="alert-metrics">
@@ -4135,7 +4153,7 @@
             <span>Alt: ${formatAlt(al.alt)}</span>
             <span>V/S: ${al.vrate >= 0 ? "+" : ""}${Math.round(al.vrate)} fpm</span>
           </div>
-          <p class="alert-desc">${al.reason}</p>
+          <p class="alert-desc">${escapeHtml(al.reason)}</p>
         `;
 
         card.addEventListener("click", () => {
@@ -4177,12 +4195,12 @@
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>
-            <strong style="font-family:var(--font-mono)">${fl.callsign}</strong><br/>
-            <span style="color:var(--text-dim);font-size:0.68rem">${fl.aircraftType} • ${fl.registration}</span>
+            <strong style="font-family:var(--font-mono)">${escapeHtml(fl.callsign)}</strong><br/>
+            <span style="color:var(--text-dim);font-size:0.68rem">${escapeHtml(fl.aircraftType)} • ${escapeHtml(fl.registration)}</span>
           </td>
           <td>
             <span class="status-mini pill-${fl.statusType}" style="color:${meta.color};background:rgba(255,255,255,0.06)">${meta.label}</span><br/>
-            <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--text-muted)">${fl.origin} → ${fl.destination}</span>
+            <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--text-muted)">${escapeHtml(fl.origin)} → ${escapeHtml(fl.destination)}</span>
           </td>
           <td style="font-family:var(--font-mono)">
             ${formatAlt(fl.alt)}<br/>
@@ -4249,7 +4267,7 @@
       }
       if (progEl) progEl.style.width = `${pct}%`;
 
-      const routeText = `${fl.origin} → ${fl.destination}`;
+      const routeText = `${escapeHtml(fl.origin)} → ${escapeHtml(fl.destination)}`;
 
       document.getElementById("selGrid").innerHTML = `
         <div class="sel-cell"><span>Rota</span><strong>${routeText}</strong></div>
@@ -4257,7 +4275,7 @@
         <div class="sel-cell"><span>Altitude</span><strong>${formatAlt(fl.alt)}</strong></div>
         <div class="sel-cell"><span>Veloc. / Proa</span><strong>${Math.round(fl.gs)} kt / ${fl.track != null ? Math.round(fl.track) + "°" : "---"}</strong></div>
         <div class="sel-cell"><span>Razão Vert.</span><strong>${fl.vrate >= 0 ? "+" : ""}${Math.round(fl.vrate)} fpm</strong></div>
-        <div class="sel-cell"><span>Squawk</span><strong>${fl.squawk}</strong></div>
+        <div class="sel-cell"><span>Squawk</span><strong>${escapeHtml(fl.squawk)}</strong></div>
       `;
       document.getElementById("selReason").textContent = fl.reason;
       card.classList.remove("hidden");

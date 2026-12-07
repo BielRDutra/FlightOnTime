@@ -4,9 +4,12 @@ BSB Alternados Radar - Servidor Web e Proxy ADS-B/METAR.
 Serve o PWA estático e atua como proxy opcional para APIs públicas de ADS-B e METAR.
 """
 
+import ipaddress
 import json
 import mimetypes
 import os
+import re
+import shutil
 import socket
 import ssl
 import subprocess
@@ -23,6 +26,116 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_PORT = int(os.environ.get("PORT", "8080"))
+DEFAULT_HOST = os.environ.get("HOST", "0.0.0.0")
+
+# Segurança: somente estes arquivos podem ser servidos estaticamente.
+# Isso impede o vazamento de server.py, .git/, .env, android/, render.yaml etc.
+STATIC_ALLOWLIST = {
+    "/index.html",
+    "/styles.css",
+    "/app.js",
+    "/manifest.json",
+    "/sw.js",
+    "/icon.svg",
+    "/logo-sylva.png",
+}
+
+# Limites de proteção contra abuso/DoS
+MAX_POST_BYTES = 32 * 1024
+MAX_UPSTREAM_BYTES = 20 * 1024 * 1024
+MAX_ROUTE_PLANES = 40
+RATE_LIMIT_WINDOW_S = 60.0
+RATE_LIMIT_MAX_REQUESTS = int(os.environ.get("RATE_LIMIT_PER_MIN", "120"))
+MAX_STREAMS_PER_IP = 2
+MAX_STREAMS_TOTAL = int(os.environ.get("MAX_ATC_STREAMS", "20"))
+ADSB_CACHE_TTL_S = 4.0
+METAR_CACHE_TTL_S = 120.0
+
+# A sincronização via git só roda quando explicitamente habilitada e pedida a partir do próprio PC.
+ALLOW_APK_GIT_SYNC = os.environ.get("ALLOW_APK_GIT_SYNC", "1" if not os.environ.get("RENDER") else "0") == "1"
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Content-Security-Policy": (
+        "default-src 'self'; "
+        "script-src 'self' https://unpkg.com; "
+        "style-src 'self' 'unsafe-inline' https://unpkg.com; "
+        "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com "
+        "https://*.tile.opentopomap.org https://unpkg.com; "
+        "connect-src 'self' https://api.adsb.lol https://api.airplanes.live https://opensky-network.org "
+        "https://aviationweather.gov https://ssl1.transmissaodigital.com; "
+        "media-src 'self' blob: https:; "
+        "frame-src https://www.youtube.com https://www.youtube-nocookie.com; "
+        "worker-src 'self'; manifest-src 'self'; "
+        "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    ),
+}
+
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS = {}
+_STREAM_LOCK = threading.Lock()
+_STREAMS_BY_IP = {}
+_STREAMS_TOTAL = 0
+_CACHE_LOCK = threading.Lock()
+_ADSB_CACHE = {"ts": 0.0, "data": None}
+_METAR_CACHE = {"ts": 0.0, "data": None}
+
+
+def _rate_limited(ip: str) -> bool:
+    """Janela deslizante simples por IP para as rotas /api/*."""
+    now = time.time()
+    with _RATE_LOCK:
+        bucket = [t for t in _RATE_BUCKETS.get(ip, []) if now - t < RATE_LIMIT_WINDOW_S]
+        limited = len(bucket) >= RATE_LIMIT_MAX_REQUESTS
+        if not limited:
+            bucket.append(now)
+        _RATE_BUCKETS[ip] = bucket
+        if len(_RATE_BUCKETS) > 5000:
+            for key in [k for k, v in _RATE_BUCKETS.items() if not v or now - v[-1] > RATE_LIMIT_WINDOW_S]:
+                _RATE_BUCKETS.pop(key, None)
+        return limited
+
+
+def _acquire_stream_slot(ip: str) -> bool:
+    global _STREAMS_TOTAL
+    with _STREAM_LOCK:
+        if _STREAMS_TOTAL >= MAX_STREAMS_TOTAL or _STREAMS_BY_IP.get(ip, 0) >= MAX_STREAMS_PER_IP:
+            return False
+        _STREAMS_BY_IP[ip] = _STREAMS_BY_IP.get(ip, 0) + 1
+        _STREAMS_TOTAL += 1
+        return True
+
+
+def _release_stream_slot(ip: str) -> None:
+    global _STREAMS_TOTAL
+    with _STREAM_LOCK:
+        count = _STREAMS_BY_IP.get(ip, 0) - 1
+        if count <= 0:
+            _STREAMS_BY_IP.pop(ip, None)
+        else:
+            _STREAMS_BY_IP[ip] = count
+        _STREAMS_TOTAL = max(0, _STREAMS_TOTAL - 1)
+
+
+def _cached(cache: dict, ttl: float, producer):
+    """Cache em memória compartilhado entre clientes (reduz carga nas APIs externas)."""
+    with _CACHE_LOCK:
+        if cache["data"] is not None and (time.time() - cache["ts"]) < ttl:
+            return cache["data"]
+    data = producer()
+    if data.get("ok"):
+        with _CACHE_LOCK:
+            cache["ts"] = time.time()
+            cache["data"] = data
+    return data
+
+
+def _log_error(context: str, exc: Exception) -> None:
+    sys.stderr.write(f"[BSB-Radar] ERRO {context}: {type(exc).__name__}: {exc}\n")
 
 mimetypes.add_type("application/vnd.android.package-archive", ".apk")
 
@@ -121,8 +234,10 @@ def fetch_json(url: str, method: str = "GET", body: dict = None, timeout: float 
 
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:
-        raw = resp.read().decode("utf-8")
-        return json.loads(raw)
+        raw = resp.read(MAX_UPSTREAM_BYTES + 1)
+        if len(raw) > MAX_UPSTREAM_BYTES:
+            raise ValueError("Resposta externa excede o limite permitido")
+        return json.loads(raw.decode("utf-8"))
 
 
 def _iata_to_icao(code: str) -> str:
@@ -279,7 +394,8 @@ def fetch_adsb_merged() -> dict:
                 src_name, ac_list = fut.result()
                 results_by_source[src_name] = ac_list
             except Exception as exc:
-                errors.append(f"{name}: {exc}")
+                _log_error(f"fonte {name}", exc)
+                errors.append(f"{name}: indisponível")
 
     if not results_by_source:
         return {
@@ -419,11 +535,12 @@ def _sync_apk_from_origin(force: bool = False) -> str:
         except subprocess.TimeoutExpired:
             _LAST_APK_SYNC_NOTE = "Tempo limite ao consultar o GitHub; tente clicar em Atualizar."
         except Exception as exc:
-            _LAST_APK_SYNC_NOTE = f"Erro ao verificar APK: {exc}"
+            _log_error("sincronização do APK", exc)
+            _LAST_APK_SYNC_NOTE = "Erro ao verificar APK; tente novamente."
         return _LAST_APK_SYNC_NOTE
 
 
-def get_apk_status_payload(port: int, sync: bool = False) -> dict:
+def get_apk_status_payload(port: int, sync: bool = False, allow_sync: bool = False) -> dict:
     """Retorna metadados de disponibilidade e links diretos do APK Android."""
     render_url = (os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
     is_render = bool(os.environ.get("RENDER") or render_url)
@@ -436,6 +553,8 @@ def get_apk_status_payload(port: int, sync: bool = False) -> dict:
             if ready
             else "APK ainda não publicado neste deploy."
         )
+    elif not allow_sync:
+        sync_note = "APK local pronto para download." if ready else "APK ainda não disponível neste servidor."
     elif sync or not ready:
         sync_note = _sync_apk_from_origin(force=sync)
         ready, size_bytes, source_kind = _get_apk_info()
@@ -491,7 +610,7 @@ def _probe_single_atc_stream(station_id: str, url: str) -> dict:
             "station": station_id,
             "online": False,
             "latency_ms": latency_ms,
-            "error": str(exc),
+            "error": type(exc).__name__,
         }
 
 
@@ -523,17 +642,84 @@ def check_atc_streams_status(force: bool = False) -> dict:
     return payload
 
 
+_CALLSIGN_RE = re.compile(r"^[A-Z0-9]{2,10}$")
+
+
+def _sanitize_route_planes(raw_planes) -> list:
+    """Valida o payload de /api/routes antes de repassá-lo ao adsb.lol."""
+    if not isinstance(raw_planes, list):
+        return []
+    clean = []
+    for item in raw_planes[:MAX_ROUTE_PLANES]:
+        if not isinstance(item, dict):
+            continue
+        callsign = str(item.get("callsign") or "").strip().upper()
+        lat = item.get("lat")
+        lng = item.get("lng")
+        if not _CALLSIGN_RE.match(callsign):
+            continue
+        if isinstance(lat, bool) or isinstance(lng, bool):
+            continue
+        if not isinstance(lat, (int, float)) or not isinstance(lng, (int, float)):
+            continue
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
+            continue
+        clean.append({"callsign": callsign, "lat": float(lat), "lng": float(lng)})
+    return clean
+
+
+def _fetch_metar_payload() -> dict:
+    try:
+        data = fetch_json(METAR_URL, timeout=6.0)
+        if not isinstance(data, list):
+            raise ValueError("Formato METAR inesperado")
+        return {"ok": True, "source": "aviationweather.gov", "metars": data}
+    except Exception as exc:
+        _log_error("METAR", exc)
+        return {"ok": False, "fallback_client": True, "error": "METAR indisponível", "metars": []}
+
+
 class RadarRequestHandler(SimpleHTTPRequestHandler):
-    """Handler HTTP para arquivos estáticos PWA e rotas /api/*."""
+    """Handler HTTP para arquivos estáticos PWA (lista restrita) e rotas /api/*."""
+
+    server_version = "FlightOnTime"
+    sys_version = ""
+    timeout = 30  # evita conexões ociosas presas (slowloris)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(BASE_DIR), **kwargs)
 
+    # ---------- utilitários ----------
+    def _client_ip(self) -> str:
+        # Atrás do proxy do Render, o IP real vem no X-Forwarded-For (proxy confiável).
+        if os.environ.get("RENDER"):
+            fwd = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+            if fwd:
+                return fwd
+        return self.client_address[0]
+
+    def _is_loopback(self) -> bool:
+        if os.environ.get("RENDER"):
+            return False
+        try:
+            return ipaddress.ip_address(self.client_address[0]).is_loopback
+        except ValueError:
+            return False
+
+    def _path_only(self) -> str:
+        return urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+
+    def _query(self) -> dict:
+        return urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+
     def end_headers(self):
-        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        for key, value in SECURITY_HEADERS.items():
+            self.send_header(key, value)
+        if os.environ.get("RENDER"):
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        if not getattr(self, "_cache_header_sent", False):
+            self.send_header("Cache-Control", "no-cache")
+        self._cache_header_sent = False  # reinicia para a próxima requisição keep-alive
         super().end_headers()
 
     def _send_json(self, payload: dict, status: int = HTTPStatus.OK):
@@ -541,207 +727,227 @@ class RadarRequestHandler(SimpleHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self._cache_header_sent = True
         self.end_headers()
-        self.wfile.write(raw)
+        if self.command != "HEAD":
+            self.wfile.write(raw)
 
+    def _not_found(self):
+        self._send_json({"ok": False, "error": "Not found"}, status=HTTPStatus.NOT_FOUND)
+
+    def _check_rate_limit(self) -> bool:
+        if _rate_limited(self._client_ip()):
+            self._send_json({"ok": False, "error": "Muitas requisições. Aguarde um instante."},
+                            status=HTTPStatus.TOO_MANY_REQUESTS)
+            return False
+        return True
+
+    def _serve_static(self, path: str):
+        if path == "/":
+            path = "/index.html"
+        if path not in STATIC_ALLOWLIST:
+            self._not_found()
+            return
+        self.path = path
+        if self.command == "HEAD":
+            super().do_HEAD()
+        else:
+            super().do_GET()
+
+    # ---------- métodos HTTP ----------
     def do_OPTIONS(self):
         self.send_response(HTTPStatus.NO_CONTENT)
+        self.send_header("Allow", "GET, HEAD, POST")
         self.end_headers()
 
     def do_HEAD(self):
-        path = self.path.split("?", 1)[0]
+        path = self._path_only()
         if path == "/api/health":
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.end_headers()
+            self._send_json({"ok": True})
             return
-        if path == "/":
-            self.path = "/index.html"
-        super().do_HEAD()
+        if path.startswith("/api/") or path == f"/{APK_FILENAME}":
+            self._not_found()
+            return
+        self._serve_static(path)
 
     def do_GET(self):
-        path = self.path.split("?", 1)[0]
+        path = self._path_only()
 
         if path == "/api/health":
-            self._send_json(
-                {
-                    "ok": True,
-                    "service": "bsb-alternados-radar",
-                    "port": self.server.server_port,
-                    "airport": "SBBR",
-                }
-            )
+            self._send_json({"ok": True, "service": "bsb-alternados-radar", "airport": "SBBR"})
             return
 
+        if path.startswith("/api/") or path == f"/{APK_FILENAME}":
+            if not self._check_rate_limit():
+                return
+
         if path == "/api/apk-status":
-            parsed = urllib.parse.urlparse(self.path)
-            qs = urllib.parse.parse_qs(parsed.query)
-            force_sync = (qs.get("sync") or ["0"])[0] in ("1", "true", "yes")
-            self._send_json(get_apk_status_payload(self.server.server_port, sync=force_sync))
+            force_sync = (self._query().get("sync") or ["0"])[0] in ("1", "true", "yes")
+            allow_sync = ALLOW_APK_GIT_SYNC and self._is_loopback()
+            self._send_json(get_apk_status_payload(self.server.server_port, sync=force_sync, allow_sync=allow_sync))
             return
 
         if path == f"/{APK_FILENAME}":
-            ready, size_bytes, source_kind = _get_apk_info()
-            if not ready:
-                _sync_apk_from_origin(force=True)
-                ready, size_bytes, source_kind = _get_apk_info()
-            if not ready:
-                self._send_json(
-                    {
-                        "ok": False,
-                        "error": "APK ainda não disponível. Aguarde o GitHub Actions terminar (~2 min) e tente atualizar.",
-                    },
-                    status=HTTPStatus.NOT_FOUND,
-                )
-                return
-
-            if source_kind == "local":
-                self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "application/vnd.android.package-archive")
-                self.send_header("Content-Length", str(size_bytes))
-                self.send_header("Content-Disposition", f'attachment; filename="{APK_FILENAME}"')
-                self.end_headers()
-                try:
-                    with open(APK_PATH, "rb") as fh:
-                        while True:
-                            chunk = fh.read(65536)
-                            if not chunk:
-                                break
-                            self.wfile.write(chunk)
-                except (BrokenPipeError, ConnectionResetError):
-                    pass
-                return
-
-            try:
-                proc = subprocess.Popen(
-                    ["git", "cat-file", "blob", f"origin/main:{APK_FILENAME}"],
-                    cwd=str(BASE_DIR),
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                )
-                self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "application/vnd.android.package-archive")
-                self.send_header("Content-Length", str(size_bytes))
-                self.send_header("Content-Disposition", f'attachment; filename="{APK_FILENAME}"')
-                self.end_headers()
-                if proc.stdout is not None:
-                    while True:
-                        chunk = proc.stdout.read(65536)
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                proc.wait(timeout=10)
-            except (BrokenPipeError, ConnectionResetError):
-                pass
-            except Exception as exc:
-                try:
-                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
-                except Exception:
-                    pass
+            self._serve_apk()
             return
 
         if path == "/api/adsb":
-            result = fetch_adsb_merged()
-            self._send_json(result)
+            self._send_json(_cached(_ADSB_CACHE, ADSB_CACHE_TTL_S, fetch_adsb_merged))
             return
 
         if path == "/api/metar":
-            try:
-                data = fetch_json(METAR_URL, timeout=6.0)
-                self._send_json({"ok": True, "source": "aviationweather.gov", "metars": data})
-            except Exception as exc:
-                self._send_json(
-                    {
-                        "ok": False,
-                        "fallback_client": True,
-                        "error": str(exc),
-                        "metars": [],
-                    }
-                )
+            self._send_json(_cached(_METAR_CACHE, METAR_CACHE_TTL_S, _fetch_metar_payload))
             return
 
         if path == "/api/atc-status":
-            parsed = urllib.parse.urlparse(self.path)
-            qs = urllib.parse.parse_qs(parsed.query)
-            force = (qs.get("force") or ["0"])[0] in ("1", "true", "yes")
-            self._send_json(check_atc_streams_status(force=force))
+            self._send_json(check_atc_streams_status(force=False))
             return
 
         if path == "/api/atc-stream":
-            parsed = urllib.parse.urlparse(self.path)
-            qs = urllib.parse.parse_qs(parsed.query)
-            station = (qs.get("station") or ["BSB_1285"])[0]
-            stream_url = ATC_STREAMS.get(station)
-            if not stream_url:
-                self._send_json({"ok": False, "error": "Unknown ATC station"}, status=HTTPStatus.NOT_FOUND)
-                return
+            self._serve_atc_stream()
+            return
 
+        if path.startswith("/api/"):
+            self._not_found()
+            return
+
+        self._serve_static(path)
+
+    def _serve_apk(self):
+        ready, size_bytes, source_kind = _get_apk_info()
+        if not ready and ALLOW_APK_GIT_SYNC and self._is_loopback():
+            _sync_apk_from_origin(force=True)
+            ready, size_bytes, source_kind = _get_apk_info()
+        if not ready:
+            self._send_json(
+                {"ok": False, "error": "APK ainda não disponível. Aguarde o GitHub Actions terminar (~2 min) e tente atualizar."},
+                status=HTTPStatus.NOT_FOUND,
+            )
+            return
+
+        def _headers():
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/vnd.android.package-archive")
+            self.send_header("Content-Length", str(size_bytes))
+            self.send_header("Content-Disposition", f'attachment; filename="{APK_FILENAME}"')
+            self.end_headers()
+
+        if source_kind == "local":
+            _headers()
             try:
-                req = urllib.request.Request(
-                    stream_url,
-                    headers={"User-Agent": "Mozilla/5.0", "Icy-MetaData": "0"},
-                )
-                with urllib.request.urlopen(req, timeout=45.0, context=_ssl_context()) as upstream:
-                    self.send_response(HTTPStatus.OK)
-                    self.send_header("Content-Type", upstream.headers.get("Content-Type", "audio/mpeg"))
-                    self.send_header("X-Accel-Buffering", "no")
-                    self.send_header("Connection", "keep-alive")
-                    self.end_headers()
-                    while True:
-                        chunk = upstream.read(4096)
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        self.wfile.flush()
+                with open(APK_PATH, "rb") as fh:
+                    shutil.copyfileobj(fh, self.wfile, 65536)
             except (BrokenPipeError, ConnectionResetError):
                 pass
-            except Exception as exc:
+            return
+
+        proc = None
+        try:
+            proc = subprocess.Popen(
+                ["git", "cat-file", "blob", f"origin/main:{APK_FILENAME}"],
+                cwd=str(BASE_DIR),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+            _headers()
+            if proc.stdout is not None:
+                shutil.copyfileobj(proc.stdout, self.wfile, 65536)
+            proc.wait(timeout=10)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:
+            _log_error("download do APK", exc)
+        finally:
+            if proc is not None and proc.poll() is None:
+                proc.kill()
+
+    def _serve_atc_stream(self):
+        station = (self._query().get("station") or ["BSB_1285"])[0]
+        stream_url = ATC_STREAMS.get(station)
+        if not stream_url:
+            self._send_json({"ok": False, "error": "Unknown ATC station"}, status=HTTPStatus.NOT_FOUND)
+            return
+
+        ip = self._client_ip()
+        if not _acquire_stream_slot(ip):
+            self._send_json({"ok": False, "error": "Limite de streams simultâneos atingido."},
+                            status=HTTPStatus.TOO_MANY_REQUESTS)
+            return
+        headers_sent = False
+        try:
+            req = urllib.request.Request(stream_url, headers={"User-Agent": "Mozilla/5.0", "Icy-MetaData": "0"})
+            with urllib.request.urlopen(req, timeout=20.0, context=_ssl_context()) as upstream:
+                content_type = upstream.headers.get("Content-Type", "audio/mpeg")
+                if not content_type.lower().startswith(("audio/", "application/ogg", "application/octet-stream")):
+                    content_type = "audio/mpeg"
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", content_type)
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("Cache-Control", "no-store")
+                self._cache_header_sent = True
+                self.end_headers()
+                headers_sent = True
+                while True:
+                    chunk = upstream.read(4096)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:
+            _log_error(f"stream ATC {station}", exc)
+            if not headers_sent:
                 try:
-                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_GATEWAY)
+                    self._send_json({"ok": False, "error": "Stream indisponível"}, status=HTTPStatus.BAD_GATEWAY)
                 except Exception:
                     pass
-            return
-
-        if path == "/":
-            self.path = "/index.html"
-
-        super().do_GET()
+        finally:
+            _release_stream_slot(ip)
 
     def do_POST(self):
-        path = self.path.split("?", 1)[0]
-        if path == "/api/routes":
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-                raw_body = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
-                req_json = json.loads(raw_body)
-                planes = req_json.get("planes") or []
-                if not planes:
-                    self._send_json({"ok": True, "routes": []})
-                    return
-
-                data = fetch_json(
-                    ADSB_LOL_ROUTESET_URL,
-                    method="POST",
-                    body={"planes": planes[:40]},
-                    timeout=6.0,
-                )
-                self._send_json({"ok": True, "routes": data})
-            except Exception as exc:
-                self._send_json(
-                    {
-                        "ok": False,
-                        "fallback_client": True,
-                        "error": str(exc),
-                        "routes": [],
-                    }
-                )
+        path = self._path_only()
+        if path != "/api/routes":
+            self._not_found()
+            return
+        if not self._check_rate_limit():
             return
 
-        self._send_json({"ok": False, "error": "Not found"}, status=HTTPStatus.NOT_FOUND)
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            self._send_json({"ok": False, "error": "Content-Type deve ser application/json"},
+                            status=HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_POST_BYTES:
+            self._send_json({"ok": False, "error": "Corpo da requisição inválido ou grande demais"},
+                            status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+            return
+
+        try:
+            raw_body = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
+            req_json = json.loads(raw_body)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self._send_json({"ok": False, "error": "JSON inválido"}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        planes = _sanitize_route_planes(req_json.get("planes") if isinstance(req_json, dict) else None)
+        if not planes:
+            self._send_json({"ok": True, "routes": []})
+            return
+        try:
+            data = fetch_json(ADSB_LOL_ROUTESET_URL, method="POST", body={"planes": planes}, timeout=6.0)
+            self._send_json({"ok": True, "routes": data if isinstance(data, list) else []})
+        except Exception as exc:
+            _log_error("routeset", exc)
+            self._send_json({"ok": False, "fallback_client": True, "error": "Rotas indisponíveis", "routes": []})
 
     def log_message(self, format, *args):
-        # Mantém logs concisos no terminal
-        sys.stderr.write(f"[BSB-Radar] {self.address_string()} - {format % args}\n")
+        sys.stderr.write(f"[BSB-Radar] {self._client_ip()} - {format % args}\n")
 
 
 def main():
@@ -753,8 +959,9 @@ def main():
             pass
 
     ThreadingHTTPServer.allow_reuse_address = True
-    server = ThreadingHTTPServer(("0.0.0.0", port), RadarRequestHandler)
-    print(f"Flight on time rodando em http://0.0.0.0:{port}", flush=True)
+    ThreadingHTTPServer.daemon_threads = True
+    server = ThreadingHTTPServer((DEFAULT_HOST, port), RadarRequestHandler)
+    print(f"Flight on time rodando em http://{DEFAULT_HOST}:{port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

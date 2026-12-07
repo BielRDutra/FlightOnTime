@@ -16,3 +16,9 @@ android/.idea/
 *.apk
 !Flight-on-time.apk
 *.aab
+
+# Segredos e chaves de assinatura (nunca versionar)
+.env.*
+*.keystore
+*.jks
+keystore.properties

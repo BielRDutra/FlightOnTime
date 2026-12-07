@@ -59,9 +59,14 @@ class MainActivity : AppCompatActivity() {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            // Segurança: bloqueia conteúdo HTTP misto e acesso a arquivos locais
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            allowFileAccess = false
+            allowContentAccess = false
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            safeBrowsingEnabled = true
             useWideViewPort = true
             loadWithOverviewMode = true
             userAgentString = "$userAgentString BSBAlternadosAndroid/1.0"
@@ -93,8 +98,11 @@ class MainActivity : AppCompatActivity() {
                 if (url.startsWith(APP_ORIGIN)) {
                     return false
                 }
-                // Abre links externos (LiveATC, Aeroescuta, YouTube) no navegador quando clicados
+                // Abre links externos (LiveATC, Aeroescuta, YouTube) no navegador quando clicados.
+                // Somente http(s) — bloqueia intent://, file:// e outros esquemas.
                 if (request.isForMainFrame) {
+                    val scheme = request.url.scheme?.lowercase()
+                    if (scheme != "https" && scheme != "http") return true
                     try {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } catch (_: Exception) {
@@ -121,8 +129,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleNativeApi(uri: Uri): WebResourceResponse {
         val corsHeaders = mapOf(
-            "Access-Control-Allow-Origin" to "*",
-            "Cache-Control" to "no-store, no-cache"
+            "Cache-Control" to "no-store, no-cache",
+            "X-Content-Type-Options" to "nosniff"
         )
         return when (uri.path) {
             "/api/health" -> jsonResponse(
@@ -224,7 +232,9 @@ class MainActivity : AppCompatActivity() {
 
     inner class AndroidBridge {
         @JavascriptInterface
-        fun showNotification(title: String, body: String) {
+        fun showNotification(rawTitle: String, rawBody: String) {
+            val title = rawTitle.take(80)
+            val body = rawBody.take(500)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val granted = ContextCompat.checkSelfPermission(
                     this@MainActivity,

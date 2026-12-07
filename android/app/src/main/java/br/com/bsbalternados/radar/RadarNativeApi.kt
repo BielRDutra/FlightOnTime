@@ -13,6 +13,7 @@ object RadarNativeApi {
     private const val SBBR_LAT = -15.8711
     private const val SBBR_LON = -47.9186
     private const val RADIUS_NM = 250
+    private const val MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 
     private const val FR24_URL =
         "https://data-cloud.flightradar24.com/zones/fcgi/feed.js" +
@@ -70,7 +71,18 @@ object RadarNativeApi {
             )
             setRequestProperty("Accept", "application/json")
         }
-        return conn.useInput { stream -> stream.bufferedReader(Charsets.UTF_8).readText() }
+        return conn.useInput { stream ->
+            // Leitura limitada (compatível com minSdk 26) para evitar estouro de memória
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = stream.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+                if (out.size() > MAX_RESPONSE_BYTES) throw IllegalStateException("Resposta grande demais")
+            }
+            out.toString(Charsets.UTF_8.name())
+        }
     }
 
     private inline fun <T> HttpURLConnection.useInput(block: (InputStream) -> T): T {
@@ -228,7 +240,7 @@ object RadarNativeApi {
                 try {
                     results[name] = future.get(7, TimeUnit.SECONDS)
                 } catch (e: Exception) {
-                    errors.add("$name: ${e.message}")
+                    errors.add("$name: indisponível")
                 }
             }
         } finally {
@@ -305,7 +317,7 @@ object RadarNativeApi {
             JSONObject().apply {
                 put("ok", false)
                 put("fallback_client", true)
-                put("error", e.message ?: "error")
+                put("error", "METAR indisponível")
                 put("metars", JSONArray())
             }.toString()
         }

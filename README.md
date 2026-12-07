@@ -57,3 +57,11 @@ A pasta `android/` contém um aplicativo Android nativo em Kotlin que roda **100
 - `manifest.json`, `sw.js`, `icon.svg` — Configuração PWA instalável e notificações.
 - `android/` — Projeto Android nativo (`MainActivity.kt`, `RadarNativeApi.kt` e configuração Gradle).
 - `.github/workflows/android-apk.yml` — Compilação automática do `.apk` no GitHub Actions.
+
+## Segurança
+
+- O servidor só entrega os arquivos públicos do app (`index.html`, `app.js`, `styles.css`, `sw.js`, `manifest.json`, ícones e o APK). Código-fonte, `.git/`, `.env` e a pasta `android/` não são acessíveis pela web.
+- Cabeçalhos de segurança (CSP, `X-Frame-Options`, `nosniff`, HSTS no Render) em todas as respostas.
+- Limite de requisições por IP nas rotas `/api/*` (padrão 120/min, ajustável via `RATE_LIMIT_PER_MIN`) e limite de streams VHF simultâneos (`MAX_ATC_STREAMS`).
+- A sincronização do APK via `git fetch` só roda quando a requisição vem do próprio PC (`localhost`) e fica desligada no Render (`ALLOW_APK_GIT_SYNC=0`).
+- Dados das APIs externas são escapados antes de entrar no HTML (proteção contra XSS) e o Leaflet é carregado com verificação de integridade (SRI).
