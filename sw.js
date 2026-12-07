@@ -1,4 +1,4 @@
-const CACHE_NAME = "bsb-alternados-v10";
+const CACHE_NAME = "bsb-alternados-v11";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -26,12 +26,23 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
-  if (url.pathname.startsWith("/api/")) {
+  const req = event.request;
+  const url = new URL(req.url);
+  // Só intercepta arquivos do próprio site. Tiles do mapa, Leaflet (unpkg), APIs externas
+  // e streams seguem direto para a rede — assim o navegador aplica as regras normais (img-src etc.).
+  if (req.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
     return;
   }
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(req).catch(async () => {
+      const cached = await caches.match(req, { ignoreSearch: true });
+      if (cached) return cached;
+      if (req.mode === "navigate") {
+        const index = await caches.match("/index.html");
+        if (index) return index;
+      }
+      return Response.error();
+    })
   );
 });
 
