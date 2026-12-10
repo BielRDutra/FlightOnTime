@@ -3093,6 +3093,20 @@
       }, 460);
     }
 
+    _scheduleMapResize() {
+      if (this._mapResizeTimer) {
+        clearTimeout(this._mapResizeTimer);
+      }
+      this._mapResizeTimer = setTimeout(() => {
+        this._mapResizeTimer = null;
+        if (this.radar && this.radar.map && typeof this.radar.map.invalidateSize === "function") {
+          this.radar.map.invalidateSize();
+        } else if (this.radar && this.radar.useCanvas) {
+          this.radar.renderCanvas();
+        }
+      }, 120);
+    }
+
     _loadKeepScreenOnPref() {
       try {
         return localStorage.getItem("bsb_keep_screen_on") === "1";
@@ -3208,7 +3222,10 @@
 
       if (this._bannerAlertCallsign && !this.isAirlineAllowedForAlert(this._bannerAlertCallsign)) {
         const banner = document.getElementById("criticalBanner");
-        if (banner) banner.classList.add("hidden");
+        if (banner) {
+          banner.classList.add("hidden");
+          this._scheduleMapResize();
+        }
       }
 
       const visibleAlerts = this.getFilteredAlerts();
@@ -3445,6 +3462,7 @@
       // Fechar banner e cartão selecionado
       document.getElementById("btnBannerClose").addEventListener("click", () => {
         document.getElementById("criticalBanner").classList.add("hidden");
+        this._scheduleMapResize();
       });
       document.getElementById("btnBannerFocus").addEventListener("click", () => {
         const latestAlert = this.tracker.activeAlerts[0];
@@ -3471,7 +3489,12 @@
         this.tracker.emittedKeys.clear();
         this.renderAlerts();
         document.getElementById("criticalBanner").classList.add("hidden");
+        this._scheduleMapResize();
       });
+
+      // Redimensionamento responsivo (mobile 9:16 / orientação)
+      window.addEventListener("resize", () => this._scheduleMapResize());
+      window.addEventListener("orientationchange", () => this._scheduleMapResize());
 
       // Busca e filtros de voos / companhia aérea
       document.getElementById("flightSearchInput").addEventListener("input", (e) => {
@@ -3717,6 +3740,7 @@
       }
       this.tracker.reset();
       document.getElementById("criticalBanner").classList.add("hidden");
+      this._scheduleMapResize();
       this.startLiveMode();
     }
 
@@ -3993,6 +4017,7 @@
         `${ALERT_META[alertObj.type].label} • ${alertObj.callsign}`;
       document.getElementById("criticalBannerDetail").textContent = alertObj.summary;
       banner.classList.remove("hidden");
+      this._scheduleMapResize();
     }
 
     getFilteredByAirline(flights) {
