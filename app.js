@@ -442,17 +442,26 @@
       this.routesCache = new Map();  // callsign -> { origin, destination }
       this.activeAlerts = [];        // lista ordenada por horário desc
       this.emittedKeys = new Set();  // evita alertas duplicados contínuos
+      this._lastPruneTs = 0;
     }
 
     reset() {
       this.tracks.clear();
       this.activeAlerts = [];
       this.emittedKeys.clear();
+      this._lastPruneTs = 0;
     }
 
     setRoute(callsign, origin, destination) {
       if (!callsign) return;
-      this.routesCache.set(callsign.trim().toUpperCase(), { origin, destination });
+      const key = callsign.trim().toUpperCase();
+      if (!this.routesCache.has(key) && this.routesCache.size >= 600) {
+        const oldestKey = this.routesCache.keys().next().value;
+        if (oldestKey !== undefined) {
+          this.routesCache.delete(oldestKey);
+        }
+      }
+      this.routesCache.set(key, { origin, destination });
     }
 
     getRoute(callsign) {
@@ -464,6 +473,16 @@
       const settings = this.getSettings();
       const now = Date.now();
       const processedFlights = [];
+
+      if (now - this._lastPruneTs >= 60000) {
+        this._lastPruneTs = now;
+        const staleCutoff = now - 15 * 60 * 1000;
+        for (const [hexKey, trState] of this.tracks.entries()) {
+          if ((trState.lastSeenTs || 0) < staleCutoff) {
+            this.tracks.delete(hexKey);
+          }
+        }
+      }
 
       for (const ac of rawAircraftList) {
         if (ac.lat == null || ac.lon == null) continue;
@@ -506,6 +525,7 @@
           this.tracks.set(hex, state);
         }
 
+        state.lastSeenTs = now;
         state.callsign = callsign;
         state.history.push({
           ts: now,
@@ -1037,6 +1057,7 @@
     const size = isSelected ? 28 : isAlert ? 25 : 21;
     const stroke = isSelected ? "#ffffff" : "#0f172a";
     const strokeW = isSelected ? "1.35" : "1.1";
+    const dropShadow = (isSelected || isAlert) ? "filter:drop-shadow(0 2px 3px rgba(0,0,0,0.85));" : "";
 
     let pathD = "M12 2c-.8 0-1.3.9-1.3 2.1v4.4L3.2 13v2l7.5-2.2v4.6l-2.3 1.7v1.5L12 19.6l3.6 1v-1.5l-2.3-1.7v-4.6L20.8 15v-2l-7.5-4.5V4.1C13.3 2.9 12.8 2 12 2z";
     if (cat === "widebody") {
@@ -1046,7 +1067,7 @@
     }
 
     return `
-      <svg viewBox="0 0 24 24" width="${size}" height="${size}" style="transform:rotate(${rot}deg);color:${fillColor};filter:drop-shadow(0 2px 3px rgba(0,0,0,0.85))">
+      <svg viewBox="0 0 24 24" width="${size}" height="${size}" style="transform:rotate(${Math.round(rot)}deg);color:${fillColor};${dropShadow}">
         <path fill="currentColor" stroke="${stroke}" stroke-width="${strokeW}" stroke-linejoin="round" d="${pathD}"/>
       </svg>
     `;
@@ -1066,6 +1087,7 @@
       this.aircraftLayer = null;
       this.trailsLayer = null;
       this.markersByHex = new Map();
+      this.flightByHex = new Map();
       this.latestFlights = [];
       this.selectedHex = null;
       this.canvas = document.getElementById("fallbackRadarCanvas");
@@ -1082,7 +1104,8 @@
             center: [SBBR.lat, SBBR.lon],
             zoom: 8,
             zoomControl: true,
-            attributionControl: false
+            attributionControl: false,
+            preferCanvas: true
           });
 
           this.setBaseLayer(this.layerOrder[this.currentLayerIdx]);
@@ -1252,6 +1275,10 @@
 
     updateFlights(flights) {
       this.latestFlights = flights;
+      this.flightByHex.clear();
+      for (const fl of flights) {
+        this.flightByHex.set(fl.hex, fl);
+      }
       if (this.useCanvas) {
         this.renderCanvas();
         return;
@@ -1268,8 +1295,9 @@
         const isSelected = fl.hex === this.selectedHex;
         const color = isAlert ? meta.color : (isSelected ? "#ff7a00" : meta.color);
         const rot = fl.track != null ? fl.track : 0;
+        const rotInt = Math.round(rot);
 
-        // Trilha histórica colorida por altitude (estilo FR24) para selecionado ou em alerta
+        // Trilha histórica colorida por altitude (selecionado/alerta) ou compacta (últimos 10 pts)
         if (fl.history && fl.history.length >= 2) {
           if (isSelected || isAlert) {
             for (let i = 1; i < fl.history.length; i++) {
@@ -1283,7 +1311,8 @@
               }).addTo(this.trailsLayer);
             }
           } else {
-            const pts = fl.history.map((h) => [h.lat, h.lon]);
+            const tail = fl.history.length > 10 ? fl.history.slice(-10) : fl.history;
+            const pts = tail.map((h) => [h.lat, h.lon]);
             L.polyline(pts, {
               color: "#fbbf24",
               weight: 1.2,
@@ -1306,47 +1335,69 @@
           }).addTo(this.trailsLayer);
         }
 
-        const svgPlane = getAircraftSvgByType(fl.aircraftType, color, rot, isSelected, isAlert);
+        const cat = getAircraftCategory(fl.aircraftType);
         const flText = fl.isGround ? "GND" : `FL${String(Math.round(fl.alt / 100)).padStart(3, "0")}`;
-        const labelText = isSelected
-          ? `${escapeHtml(fl.callsign)} • ${flText} • ${Math.round(fl.gs)}kt`
-          : escapeHtml(fl.callsign);
-
-        const html = `
-          <div class="fr24-plane-marker" style="color:${color}">
-            ${isAlert ? '<span class="aircraft-pulse-ring"></span>' : ""}
-            ${svgPlane}
-            <span class="aircraft-label ${isSelected ? "selected" : ""}" style="${isAlert && !isSelected ? `border-color:${color}` : ""}">${labelText}</span>
-          </div>
-        `;
-
-        const icon = L.divIcon({
-          className: "aircraft-marker-wrap",
-          html,
-          iconSize: [0, 0]
-        });
-
+        const rawLabelText = isSelected
+          ? `${fl.callsign} • ${flText} • ${Math.round(fl.gs)}kt`
+          : fl.callsign;
+        const renderKey = `${cat}|${color}|${isAlert ? 1 : 0}|${isSelected ? 1 : 0}`;
         const zOff = isSelected ? 800 : isAlert ? 500 : 0;
+
+        const buildIcon = () => {
+          const svgPlane = getAircraftSvgByType(fl.aircraftType, color, rotInt, isSelected, isAlert);
+          const html = `
+            <div class="fr24-plane-marker" style="color:${color}">
+              ${isAlert ? '<span class="aircraft-pulse-ring"></span>' : ""}
+              ${svgPlane}
+              <span class="aircraft-label ${isSelected ? "selected" : ""}" style="${isAlert && !isSelected ? `border-color:${color}` : ""}">${escapeHtml(rawLabelText)}</span>
+            </div>
+          `;
+          return L.divIcon({
+            className: "aircraft-marker-wrap",
+            html,
+            iconSize: [0, 0]
+          });
+        };
+
         let marker = this.markersByHex.get(fl.hex);
         if (!marker) {
-          marker = L.marker([fl.lat, fl.lon], { icon, zIndexOffset: zOff });
+          marker = L.marker([fl.lat, fl.lon], { icon: buildIcon(), zIndexOffset: zOff });
+          marker._renderKey = renderKey;
+          marker._rot = rotInt;
+          marker._labelText = rawLabelText;
+          marker._zOff = zOff;
           marker.on("click", () => {
+            const latest = this.flightByHex.get(fl.hex) || fl;
             this.selectedHex = fl.hex;
-            this.onSelectFlight(fl);
+            this.onSelectFlight(latest);
             this.updateFlights(this.latestFlights);
           });
           marker.addTo(this.aircraftLayer);
           this.markersByHex.set(fl.hex, marker);
         } else {
           marker.setLatLng([fl.lat, fl.lon]);
-          marker.setIcon(icon);
-          marker.setZIndexOffset(zOff);
-          marker.off("click");
-          marker.on("click", () => {
-            this.selectedHex = fl.hex;
-            this.onSelectFlight(fl);
-            this.updateFlights(this.latestFlights);
-          });
+          if (marker._zOff !== zOff) {
+            marker.setZIndexOffset(zOff);
+            marker._zOff = zOff;
+          }
+          const el = marker.getElement();
+          if (el && marker._renderKey === renderKey) {
+            if (marker._rot !== rotInt) {
+              const svgEl = el.querySelector("svg");
+              if (svgEl) svgEl.style.transform = `rotate(${rotInt}deg)`;
+              marker._rot = rotInt;
+            }
+            if (marker._labelText !== rawLabelText) {
+              const lblEl = el.querySelector(".aircraft-label");
+              if (lblEl) lblEl.textContent = rawLabelText;
+              marker._labelText = rawLabelText;
+            }
+          } else {
+            marker.setIcon(buildIcon());
+            marker._renderKey = renderKey;
+            marker._rot = rotInt;
+            marker._labelText = rawLabelText;
+          }
         }
       }
 
@@ -2439,13 +2490,20 @@
 
     _startMeterLoop() {
       if (this.rafId) return;
-      const tick = () => {
+      let lastDrawTs = 0;
+      const tick = (ts) => {
         if (!this.isPlaying && !this.isReplaying) {
           this.rafId = null;
           this._drawIdleSpectrum();
           return;
         }
-        this._renderSpectrumFrame();
+        if (!document.hidden && ts - lastDrawTs >= 50) {
+          const atcTab = document.getElementById("tab-atc");
+          if (atcTab && atcTab.classList.contains("active")) {
+            lastDrawTs = ts;
+            this._renderSpectrumFrame();
+          }
+        }
         this.rafId = requestAnimationFrame(tick);
       };
       this.rafId = requestAnimationFrame(tick);
@@ -2982,6 +3040,11 @@
       this.searchTerm = "";
       this.selectedHex = null;
       this._bannerAlertCallsign = null;
+      this.activeTab = "alerts";
+      this._flightsTableDirty = false;
+      this._alertsRenderSig = "";
+      this._pendingVisualRefresh = false;
+      this._flightSearchTimer = null;
       this.pollTimer = null;
       this.simTimer = null;
       this.apkPollTimer = null;
@@ -3496,11 +3559,27 @@
       window.addEventListener("resize", () => this._scheduleMapResize());
       window.addEventListener("orientationchange", () => this._scheduleMapResize());
 
-      // Busca e filtros de voos / companhia aérea
+      // Busca e filtros de voos / companhia aérea (debounce 120 ms + clique delegado na tabela)
       document.getElementById("flightSearchInput").addEventListener("input", (e) => {
         this.searchTerm = e.target.value.trim().toUpperCase();
-        this.renderFlightsTable();
+        if (this._flightSearchTimer) {
+          clearTimeout(this._flightSearchTimer);
+        }
+        this._flightSearchTimer = setTimeout(() => {
+          this._flightSearchTimer = null;
+          this.renderFlightsTable();
+        }, 120);
       });
+      const flightsTbody = document.getElementById("flightsTableBody");
+      if (flightsTbody) {
+        flightsTbody.addEventListener("click", (e) => {
+          const btn = e.target.closest("button[data-hex]");
+          if (!btn) return;
+          const hex = btn.dataset.hex;
+          const fl = this.flights.find((f) => f.hex === hex);
+          if (fl) this.selectFlight(fl, true);
+        });
+      }
       document.querySelectorAll(".pill-filter").forEach((pill) => {
         pill.addEventListener("click", () => {
           document.querySelectorAll(".pill-filter").forEach((p) => p.classList.remove("active"));
@@ -3577,8 +3656,14 @@
       }
 
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" && this.settings.keepScreenOn) {
-          this.setKeepScreenOn(true);
+        if (document.visibilityState === "visible") {
+          if (this.settings.keepScreenOn) {
+            this.setKeepScreenOn(true);
+          }
+          if (this._pendingVisualRefresh) {
+            this._pendingVisualRefresh = false;
+            this._refreshViews();
+          }
         }
       });
 
@@ -3620,6 +3705,7 @@
     }
 
     switchTab(tabName) {
+      this.activeTab = tabName;
       document.querySelectorAll(".tab-btn").forEach((b) => {
         const active = b.dataset.tab === tabName;
         b.classList.toggle("active", active);
@@ -3628,6 +3714,11 @@
       document.querySelectorAll(".tab-content").forEach((c) => {
         c.classList.toggle("active", c.id === `tab-${tabName}`);
       });
+      if (tabName === "flights" && this._flightsTableDirty) {
+        this.renderFlightsTable();
+      } else if (tabName === "alerts") {
+        this.renderAlerts();
+      }
     }
 
     // --- Controle de Modo Ao Vivo vs Simulação ---
@@ -4102,9 +4193,20 @@
       if (this.atcRadio) {
         this.atcRadio.updateContext(this.flights, visibleAlerts);
       }
+
+      if (document.hidden) {
+        this._pendingVisualRefresh = true;
+        return;
+      }
+      this._pendingVisualRefresh = false;
+
       this.radar.updateFlights(airlineFlights);
       this.renderAlerts();
-      this.renderFlightsTable();
+      if (this.activeTab === "flights") {
+        this.renderFlightsTable();
+      } else {
+        this._flightsTableDirty = true;
+      }
 
       if (this.selectedHex) {
         const fl = this.flights.find((f) => f.hex === this.selectedHex);
@@ -4129,6 +4231,12 @@
       } else {
         summaryEl.textContent = "Monitorando órbitas e arremetidas em SBBR...";
       }
+
+      const renderSig = `${allAlerts.length}|${alerts.map((a) => a.id).join(",")}`;
+      if (renderSig === this._alertsRenderSig && list.childElementCount > 0) {
+        return;
+      }
+      this._alertsRenderSig = renderSig;
 
       if (!alerts.length) {
         if (allAlerts.length > 0) {
@@ -4157,6 +4265,7 @@
       }
 
       list.innerHTML = "";
+      const frag = document.createDocumentFragment();
       alerts.forEach((al) => {
         const card = document.createElement("article");
         card.className = `alert-card type-${al.type}`;
@@ -4185,11 +4294,13 @@
           const fl = this.flights.find((f) => f.hex === al.hex);
           if (fl) this.selectFlight(fl, true);
         });
-        list.appendChild(card);
+        frag.appendChild(card);
       });
+      list.appendChild(frag);
     }
 
     renderFlightsTable() {
+      this._flightsTableDirty = false;
       const tbody = document.getElementById("flightsTableBody");
       const baseList = this.getFilteredByAirline(this.flights);
       const filtered = baseList.filter((fl) => {
@@ -4215,6 +4326,7 @@
         return;
       }
 
+      const frag = document.createDocumentFragment();
       filtered.forEach((fl) => {
         const meta = ALERT_META[fl.statusType] || ALERT_META.NORMAL;
         const tr = document.createElement("tr");
@@ -4232,11 +4344,11 @@
             <span style="color:var(--text-dim);font-size:0.68rem">${Math.round(fl.gs)} kt</span>
           </td>
           <td style="font-family:var(--font-mono)">${fl.distSBBR.toFixed(0)} NM</td>
-          <td><button class="btn btn-xs btn-ghost" type="button">Ver</button></td>
+          <td><button class="btn btn-xs btn-ghost" type="button" data-hex="${escapeHtml(fl.hex)}">Ver</button></td>
         `;
-        tr.querySelector("button").addEventListener("click", () => this.selectFlight(fl, true));
-        tbody.appendChild(tr);
+        frag.appendChild(tr);
       });
+      tbody.appendChild(frag);
     }
 
     selectFlight(fl, center = false) {

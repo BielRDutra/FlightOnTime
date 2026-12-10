@@ -4,6 +4,8 @@ BSB Alternados Radar - Servidor Web e Proxy ADS-B/METAR.
 Serve o PWA estático e atua como proxy opcional para APIs públicas de ADS-B e METAR.
 """
 
+import gzip
+import hashlib
 import ipaddress
 import json
 import mimetypes
@@ -83,6 +85,55 @@ _STREAMS_TOTAL = 0
 _CACHE_LOCK = threading.Lock()
 _ADSB_CACHE = {"ts": 0.0, "data": None}
 _METAR_CACHE = {"ts": 0.0, "data": None}
+_STATIC_CACHE_LOCK = threading.Lock()
+_STATIC_CACHE = {}
+_GZIPPABLE_STATIC = {
+    "/index.html",
+    "/styles.css",
+    "/app.js",
+    "/manifest.json",
+    "/sw.js",
+    "/icon.svg",
+}
+_LONG_CACHE_STATIC = {"/icon.svg", "/logo-sylva.png"}
+_STATIC_CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+}
+
+
+def _get_static_entry(path: str):
+    """Lê, calcula ETag e pré-comprime assets estáticos em memória por (mtime, size)."""
+    file_path = BASE_DIR / path.lstrip("/")
+    try:
+        st = file_path.stat()
+    except OSError:
+        return None
+
+    sig = (st.st_mtime_ns, st.st_size)
+    with _STATIC_CACHE_LOCK:
+        cached = _STATIC_CACHE.get(path)
+        if cached and cached["sig"] == sig:
+            return cached
+
+    raw = file_path.read_bytes()
+    gz = gzip.compress(raw, compresslevel=6) if path in _GZIPPABLE_STATIC else None
+    etag = f'"{hashlib.sha256(raw).hexdigest()[:16]}"'
+    ctype = _STATIC_CONTENT_TYPES.get(file_path.suffix.lower()) or mimetypes.guess_type(str(file_path))[0] or "application/octet-stream"
+    entry = {
+        "sig": sig,
+        "raw": raw,
+        "gz": gz,
+        "etag": etag,
+        "content_type": ctype,
+    }
+    with _STATIC_CACHE_LOCK:
+        _STATIC_CACHE[path] = entry
+    return entry
 
 
 def _rate_limited(ip: str) -> bool:
@@ -722,16 +773,39 @@ class RadarRequestHandler(SimpleHTTPRequestHandler):
         self._cache_header_sent = False  # reinicia para a próxima requisição keep-alive
         super().end_headers()
 
+    def _accepts_gzip(self) -> bool:
+        enc = (self.headers.get("Accept-Encoding") or "").lower()
+        return "gzip" in enc
+
+    def _matches_etag(self, etag: str) -> bool:
+        inm = (self.headers.get("If-None-Match") or "").strip()
+        if not inm:
+            return False
+        if inm == "*":
+            return True
+        for raw_tag in inm.split(","):
+            tag = raw_tag.strip()
+            if tag.startswith("W/"):
+                tag = tag[2:].strip()
+            if tag == etag:
+                return True
+        return False
+
     def _send_json(self, payload: dict, status: int = HTTPStatus.OK):
-        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        use_gzip = len(raw) >= 512 and self._accepts_gzip()
+        body = gzip.compress(raw, compresslevel=5) if use_gzip else raw
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Content-Length", str(len(body)))
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Cache-Control", "no-store")
         self._cache_header_sent = True
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(raw)
+            self.wfile.write(body)
 
     def _not_found(self):
         self._send_json({"ok": False, "error": "Not found"}, status=HTTPStatus.NOT_FOUND)
@@ -749,11 +823,38 @@ class RadarRequestHandler(SimpleHTTPRequestHandler):
         if path not in STATIC_ALLOWLIST:
             self._not_found()
             return
-        self.path = path
-        if self.command == "HEAD":
-            super().do_HEAD()
-        else:
-            super().do_GET()
+        entry = _get_static_entry(path)
+        if not entry:
+            self._not_found()
+            return
+
+        cache_control = "public, max-age=86400" if path in _LONG_CACHE_STATIC else "no-cache"
+        if self._matches_etag(entry["etag"]):
+            self.send_response(HTTPStatus.NOT_MODIFIED)
+            self.send_header("ETag", entry["etag"])
+            self.send_header("Cache-Control", cache_control)
+            if entry["gz"] is not None:
+                self.send_header("Vary", "Accept-Encoding")
+            self._cache_header_sent = True
+            self.end_headers()
+            return
+
+        use_gzip = entry["gz"] is not None and self._accepts_gzip()
+        body = entry["gz"] if use_gzip else entry["raw"]
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", entry["content_type"])
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("ETag", entry["etag"])
+        self.send_header("Cache-Control", cache_control)
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        elif entry["gz"] is not None:
+            self.send_header("Vary", "Accept-Encoding")
+        self._cache_header_sent = True
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     # ---------- métodos HTTP ----------
     def do_OPTIONS(self):
