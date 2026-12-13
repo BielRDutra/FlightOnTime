@@ -1007,33 +1007,29 @@
   // 6. Camada de Mapa Radar (Leaflet + Fallback Canvas HTML5 Autônomo)
   // ---------------------------------------------------------------------------
   const MAP_LAYERS = {
-    dark: {
-      label: "Mapa: ATC Escuro",
-      url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-      overlayUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-      overlayOptions: { maxZoom: 16, opacity: 0.78 },
-      options: { maxZoom: 16 },
-      themeClass: "map-theme-dark"
-    },
     satellite: {
       label: "Mapa: Satélite Aviônico",
       url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       overlayUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-      overlayOptions: { maxZoom: 16, opacity: 0.85 },
-      options: { maxZoom: 18 },
+      overlayOptions: { maxNativeZoom: 16, maxZoom: 19, opacity: 0.85 },
+      options: { maxNativeZoom: 18, maxZoom: 19 },
       themeClass: "map-theme-satellite"
     },
+    dark: {
+      label: "Mapa: ATC Escuro",
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+      options: { maxNativeZoom: 18, maxZoom: 19 },
+      themeClass: "map-theme-dark"
+    },
     voyager: {
-      label: "Mapa: Claro",
-      url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-      overlayUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-      overlayOptions: { maxZoom: 16, opacity: 0.9 },
-      options: { maxZoom: 16 }
+      label: "Mapa: Ruas Claro",
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+      options: { maxNativeZoom: 18, maxZoom: 19 }
     },
     topo: {
       label: "Mapa: Relevo",
       url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-      options: { maxZoom: 17, subdomains: "abc" }
+      options: { maxNativeZoom: 17, maxZoom: 19, subdomains: "abc" }
     }
   };
 
@@ -1087,15 +1083,16 @@
       this.map = null;
       this.baseLayer = null;
       this.overlayLayer = null;
-      this.layerOrder = ["dark", "satellite", "voyager", "topo"];
+      this.layerOrder = ["satellite", "dark", "voyager", "topo"];
       this.currentLayerIdx = 0;
       try {
-        const savedLayer = localStorage.getItem("bsb_map_layer");
+        const savedLayer = localStorage.getItem("bsb_map_layer_v2");
         const savedIdx = this.layerOrder.indexOf(savedLayer);
         if (savedIdx >= 0) this.currentLayerIdx = savedIdx;
       } catch (_err) {
         // Ignora erro de localStorage
       }
+      this._tileFallbackCount = 0;
       this.ringsVisible = true;
       this.labelsVisible = true;
       this.ringsLayer = null;
@@ -1113,8 +1110,8 @@
     }
 
     getCurrentLayerLabel() {
-      const key = this.layerOrder[this.currentLayerIdx] || "dark";
-      return (MAP_LAYERS[key] || MAP_LAYERS.dark).label;
+      const key = this.layerOrder[this.currentLayerIdx] || "satellite";
+      return (MAP_LAYERS[key] || MAP_LAYERS.satellite).label;
     }
 
     init() {
@@ -1135,6 +1132,13 @@
           this.aircraftLayer = L.layerGroup().addTo(this.map);
 
           this._drawStaticLeafletOverlays();
+
+          setTimeout(() => {
+            if (this.map) this.map.invalidateSize();
+          }, 150);
+          setTimeout(() => {
+            if (this.map) this.map.invalidateSize();
+          }, 600);
 
           this.map.on("zoomend", () => {
             if (this.latestFlights.length) {
@@ -1172,13 +1176,13 @@
     }
 
     setBaseLayer(key) {
-      const cfg = MAP_LAYERS[key] || MAP_LAYERS.dark;
+      const cfg = MAP_LAYERS[key] || MAP_LAYERS.satellite;
       if (this.mapEl) {
         this.mapEl.classList.toggle("map-theme-dark", cfg.themeClass === "map-theme-dark");
         this.mapEl.classList.toggle("map-theme-satellite", cfg.themeClass === "map-theme-satellite");
       }
       try {
-        localStorage.setItem("bsb_map_layer", key);
+        localStorage.setItem("bsb_map_layer_v2", key);
       } catch (_err) {
         // Ignora erro de localStorage
       }
@@ -1191,11 +1195,33 @@
         this.map.removeLayer(this.baseLayer);
       }
 
-      this.baseLayer = L.tileLayer(cfg.url, cfg.options);
+      const layer = L.tileLayer(cfg.url, cfg.options);
+      let loadedCount = 0;
+      let errorCount = 0;
+      layer.on("tileload", () => {
+        loadedCount += 1;
+        this._tileFallbackCount = 0;
+      });
+      layer.on("tileerror", () => {
+        errorCount += 1;
+        if (
+          this.baseLayer === layer &&
+          loadedCount === 0 &&
+          errorCount >= 6 &&
+          this._tileFallbackCount < this.layerOrder.length - 1
+        ) {
+          this._tileFallbackCount += 1;
+          const nextLabel = this.cycleBaseLayer();
+          const btnMapLayer = document.getElementById("btnMapLayer");
+          if (btnMapLayer) btnMapLayer.textContent = nextLabel;
+        }
+      });
+
+      this.baseLayer = layer;
       this.baseLayer.addTo(this.map);
 
       if (cfg.overlayUrl) {
-        this.overlayLayer = L.tileLayer(cfg.overlayUrl, cfg.overlayOptions || { maxZoom: 18, opacity: 0.85 });
+        this.overlayLayer = L.tileLayer(cfg.overlayUrl, cfg.overlayOptions || { maxNativeZoom: 16, maxZoom: 19, opacity: 0.85 });
         this.overlayLayer.addTo(this.map);
         if (this.overlayLayer.bringToBack) this.overlayLayer.bringToBack();
       }
