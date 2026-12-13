@@ -223,11 +223,14 @@
             <option value="MIL">Militar / FAB</option>
             <option value="GA">Executiva / Geral</option>
           </select>
-          <button id="btnMapLayer" class="map-pill-btn active" type="button">Mapa: FR24 Satélite</button>
+          <button id="btnMapLayer" class="map-pill-btn active" type="button">Mapa: ATC Escuro</button>
           <button id="btnCenterSBBR" class="map-pill-btn" type="button">Centralizar SBBR</button>
           <button id="btnToggleRings" class="map-pill-btn active" type="button">Anéis 30/87/180 NM</button>
+          <button id="btnToggleLabels" class="map-pill-btn active" type="button" title="Mostrar ou ocultar rótulos dos voos no mapa">Rótulos</button>
           <button id="btnToggleMode" class="map-pill-btn" type="button">Atualizar Agora</button>
         </div>
+
+        <div id="mapCursorHud" class="map-cursor-hud hidden" aria-hidden="true"></div>
 
         <!-- Cartão de Voo Selecionado (Estilo FR24) -->
         <div id="selectedFlightCard" class="selected-flight-card hidden">

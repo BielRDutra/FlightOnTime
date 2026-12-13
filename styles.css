@@ -404,6 +404,93 @@ html, body {
   font-family: var(--font-sans);
 }
 
+.map-theme-dark .leaflet-tile-pane {
+  filter: brightness(0.64) contrast(1.16);
+}
+
+.map-theme-satellite .leaflet-tile-pane {
+  filter: brightness(0.76) contrast(1.08) saturate(0.84);
+}
+
+.radar-panel .leaflet-control-zoom {
+  border: 1px solid rgba(56, 189, 248, 0.32) !important;
+  border-radius: 9px !important;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(2, 6, 23, 0.65) !important;
+}
+
+.radar-panel .leaflet-control-zoom a {
+  background: rgba(15, 23, 42, 0.92) !important;
+  color: #e2e8f0 !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2) !important;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.radar-panel .leaflet-control-zoom a:last-child {
+  border-bottom: none !important;
+}
+
+.radar-panel .leaflet-control-zoom a:hover {
+  background: rgba(14, 116, 144, 0.45) !important;
+  color: #67e8f9 !important;
+}
+
+.radar-panel .leaflet-tooltip {
+  background: rgba(7, 11, 20, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+}
+
+.map-cursor-hud {
+  position: absolute;
+  top: 14px;
+  left: 56px;
+  z-index: 600;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #7dd3fc;
+  letter-spacing: 0.03em;
+}
+
+.ring-label-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.84);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: #bae6fd;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.ring-label-pill.amber {
+  border-color: rgba(245, 158, 11, 0.48);
+  color: #fde68a;
+}
+
+.radial-deg-tag {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: rgba(148, 163, 184, 0.72);
+  text-shadow: 0 1px 2px #020617;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+
 .map-legend {
   position: absolute;
   bottom: 16px;
@@ -675,19 +762,28 @@ html, body {
   100% { transform: scale(1.65); opacity: 0; }
 }
 
+.fr24-plane-marker svg {
+  transition: transform 0.35s ease-out;
+}
+
 .aircraft-label {
   margin-top: 1px;
   padding: 1px 5px;
   border-radius: 4px;
-  background: rgba(17, 24, 39, 0.88);
-  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(7, 11, 20, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.28);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
+  letter-spacing: 0.02em;
   color: #f8fafc;
   white-space: nowrap;
   pointer-events: none;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+.aircraft-label.hidden-label {
+  display: none;
 }
 
 .aircraft-label.selected {
@@ -699,22 +795,24 @@ html, body {
 .fr24-airport-pin {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  background: #0284c7;
-  border: 2px solid #ffffff;
-  border-radius: 999px;
-  padding: 2px 7px;
+  gap: 3px;
+  background: rgba(7, 11, 20, 0.92);
+  border: 1.5px solid #38bdf8;
+  border-radius: 6px;
+  padding: 1px 6px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
-  color: #ffffff;
+  letter-spacing: 0.04em;
+  color: #bae6fd;
   white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
 }
 
 .fr24-airport-pin.main {
-  background: #0369a1;
+  background: rgba(12, 24, 44, 0.96);
   border-color: #fbbf24;
+  color: #fde68a;
 }
 
 /* Painel Lateral */
@@ -2813,6 +2911,10 @@ html, body {
 
   .selected-flight-card {
     background: rgba(15, 23, 42, 0.98);
+  }
+
+  .map-cursor-hud {
+    display: none;
   }
 
   .apk-modal-backdrop {

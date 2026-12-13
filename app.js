@@ -1007,26 +1007,33 @@
   // 6. Camada de Mapa Radar (Leaflet + Fallback Canvas HTML5 Autônomo)
   // ---------------------------------------------------------------------------
   const MAP_LAYERS = {
-    satellite: {
-      label: "Mapa: FR24 Satélite",
-      url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-      overlayUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
-      options: { maxZoom: 18 }
-    },
-    topo: {
-      label: "Mapa: FR24 Relevo",
-      url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-      options: { maxZoom: 17, subdomains: "abc" }
-    },
-    voyager: {
-      label: "Mapa: FR24 Claro",
-      url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-      options: { maxZoom: 18, subdomains: "abcd" }
-    },
     dark: {
       label: "Mapa: ATC Escuro",
-      url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-      options: { maxZoom: 18, subdomains: "abcd" }
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      overlayUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+      overlayOptions: { maxZoom: 16, opacity: 0.78 },
+      options: { maxZoom: 16 },
+      themeClass: "map-theme-dark"
+    },
+    satellite: {
+      label: "Mapa: Satélite Aviônico",
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      overlayUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+      overlayOptions: { maxZoom: 16, opacity: 0.85 },
+      options: { maxZoom: 18 },
+      themeClass: "map-theme-satellite"
+    },
+    voyager: {
+      label: "Mapa: Claro",
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      overlayUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+      overlayOptions: { maxZoom: 16, opacity: 0.9 },
+      options: { maxZoom: 16 }
+    },
+    topo: {
+      label: "Mapa: Relevo",
+      url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+      options: { maxZoom: 17, subdomains: "abc" }
     }
   };
 
@@ -1055,15 +1062,15 @@
   function getAircraftSvgByType(acType, fillColor, rot, isSelected, isAlert) {
     const cat = getAircraftCategory(acType);
     const size = isSelected ? 28 : isAlert ? 25 : 21;
-    const stroke = isSelected ? "#ffffff" : "#0f172a";
-    const strokeW = isSelected ? "1.35" : "1.1";
-    const dropShadow = (isSelected || isAlert) ? "filter:drop-shadow(0 2px 3px rgba(0,0,0,0.85));" : "";
+    const stroke = isSelected ? "#ffffff" : "#070b14";
+    const strokeW = isSelected ? "1.35" : "1.05";
+    const dropShadow = (isSelected || isAlert) ? "filter:drop-shadow(0 2px 4px rgba(0,0,0,0.9));" : "";
 
-    let pathD = "M12 2c-.8 0-1.3.9-1.3 2.1v4.4L3.2 13v2l7.5-2.2v4.6l-2.3 1.7v1.5L12 19.6l3.6 1v-1.5l-2.3-1.7v-4.6L20.8 15v-2l-7.5-4.5V4.1C13.3 2.9 12.8 2 12 2z";
+    let pathD = "M12 1.8c-.9 0-1.5 1-1.5 2.4v4.1L2.6 12.8c-.3.2-.3.7 0 .9l.7.4 7.2-2v4.6l-2.6 1.8v1.4L12 18.8l4.1 1.1v-1.4l-2.6-1.8v-4.6l7.2 2 .7-.4c.3-.2.3-.7 0-.9L13.5 8.3V4.2c0-1.4-.6-2.4-1.5-2.4z";
     if (cat === "widebody") {
-      pathD = "M12 1.6c-.95 0-1.55 1.05-1.55 2.4v4.2L2.2 13.4v2.1l8.25-2.1v4.8L7.6 20.1v1.6L12 20.6l4.4 1.1v-1.6l-2.85-1.9v-4.8l8.25 2.1v-2.1l-8.25-5.2V4c0-1.35-.6-2.4-1.55-2.4z";
+      pathD = "M12 1.4c-1.05 0-1.7 1.15-1.7 2.6v4L1.8 13c-.3.2-.3.8 0 1l.8.4 7.7-1.9v5l-3 1.9v1.5L12 19.6l4.7 1.3v-1.5l-3-1.9v-5l7.7 1.9.8-.4c.3-.2.3-.8 0-1L13.7 8V4c0-1.45-.65-2.6-1.7-2.6z";
     } else if (cat === "prop") {
-      pathD = "M12 2.4c-.6 0-1 .7-1 1.7v4.7L3.5 11.2v1.6l7.5-.7v5.2l-2.2 1.4v1.3l3.2-.8 3.2.8v-1.3L13 17.3v-5.2l7.5.7v-1.6L13 8.8V4.1c0-1-.4-1.7-1-1.7z";
+      pathD = "M12 2.2c-.65 0-1.05.75-1.05 1.8v4.6L3 10.9v1.5l7.95-.6v5.4l-2.3 1.4v1.2L12 19l3.35.8v-1.2l-2.3-1.4v-5.4l7.95.6v-1.5L13.05 8.6V4c0-1.05-.4-1.8-1.05-1.8z";
     }
 
     return `
@@ -1080,9 +1087,17 @@
       this.map = null;
       this.baseLayer = null;
       this.overlayLayer = null;
-      this.layerOrder = ["satellite", "topo", "voyager", "dark"];
+      this.layerOrder = ["dark", "satellite", "voyager", "topo"];
       this.currentLayerIdx = 0;
+      try {
+        const savedLayer = localStorage.getItem("bsb_map_layer");
+        const savedIdx = this.layerOrder.indexOf(savedLayer);
+        if (savedIdx >= 0) this.currentLayerIdx = savedIdx;
+      } catch (_err) {
+        // Ignora erro de localStorage
+      }
       this.ringsVisible = true;
+      this.labelsVisible = true;
       this.ringsLayer = null;
       this.aircraftLayer = null;
       this.trailsLayer = null;
@@ -1095,6 +1110,11 @@
       this.canvasZoomNM = 115;
 
       this.init();
+    }
+
+    getCurrentLayerLabel() {
+      const key = this.layerOrder[this.currentLayerIdx] || "dark";
+      return (MAP_LAYERS[key] || MAP_LAYERS.dark).label;
     }
 
     init() {
@@ -1115,6 +1135,26 @@
           this.aircraftLayer = L.layerGroup().addTo(this.map);
 
           this._drawStaticLeafletOverlays();
+
+          this.map.on("zoomend", () => {
+            if (this.latestFlights.length) {
+              this.updateFlights(this.latestFlights);
+            }
+          });
+
+          const cursorHud = document.getElementById("mapCursorHud");
+          if (cursorHud) {
+            this.map.on("mousemove", (ev) => {
+              if (!ev || !ev.latlng) return;
+              const dist = haversineNM(SBBR.lat, SBBR.lon, ev.latlng.lat, ev.latlng.lng);
+              const brg = bearingDeg(SBBR.lat, SBBR.lon, ev.latlng.lat, ev.latlng.lng);
+              cursorHud.textContent = `RDL ${String(Math.round(brg) % 360).padStart(3, "0")}° • ${dist.toFixed(1)} NM SBBR`;
+              cursorHud.classList.remove("hidden");
+            });
+            this.map.on("mouseout", () => {
+              cursorHud.classList.add("hidden");
+            });
+          }
           return;
         } catch (_err) {
           // Segue para fallback Canvas
@@ -1132,7 +1172,16 @@
     }
 
     setBaseLayer(key) {
-      const cfg = MAP_LAYERS[key] || MAP_LAYERS.satellite;
+      const cfg = MAP_LAYERS[key] || MAP_LAYERS.dark;
+      if (this.mapEl) {
+        this.mapEl.classList.toggle("map-theme-dark", cfg.themeClass === "map-theme-dark");
+        this.mapEl.classList.toggle("map-theme-satellite", cfg.themeClass === "map-theme-satellite");
+      }
+      try {
+        localStorage.setItem("bsb_map_layer", key);
+      } catch (_err) {
+        // Ignora erro de localStorage
+      }
       if (!this.map || this.useCanvas) return cfg.label;
       if (this.overlayLayer) {
         this.map.removeLayer(this.overlayLayer);
@@ -1146,7 +1195,7 @@
       this.baseLayer.addTo(this.map);
 
       if (cfg.overlayUrl) {
-        this.overlayLayer = L.tileLayer(cfg.overlayUrl, { maxZoom: 18, opacity: 0.92 });
+        this.overlayLayer = L.tileLayer(cfg.overlayUrl, cfg.overlayOptions || { maxZoom: 18, opacity: 0.85 });
         this.overlayLayer.addTo(this.map);
         if (this.overlayLayer.bringToBack) this.overlayLayer.bringToBack();
       }
@@ -1166,51 +1215,95 @@
       if (!this.map || !this.ringsLayer) return;
       this.ringsLayer.clearLayers();
 
-      // Anéis de 30 NM (TMA), 87 NM (Goiânia) e 180 NM (Uberlândia)
+      // Anéis de 30 NM (TMA), 87 NM (Faixa de Órbita) e 180 NM
       const NM_TO_METERS = 1852;
       if (this.ringsVisible) {
         [
-          { nm: 30, label: "30 NM (TMA)", color: "#38bdf8", dash: "4 6", op: 0.55 },
-          { nm: 87, label: "87 NM (SBGO)", color: "#7dd3fc", dash: "6 8", op: 0.35 },
-          { nm: 180, label: "180 NM (SBUL)", color: "#94a3b8", dash: "4 10", op: 0.25 }
+          { nm: 30, label: "30 NM • TMA", color: "#38bdf8", weight: 1.5, dash: "5 5", op: 0.72, cls: "" },
+          { nm: 87, label: "87 NM • ÓRBITA", color: "#f59e0b", weight: 1.4, dash: "8 6", op: 0.55, cls: "amber" },
+          { nm: 180, label: "180 NM", color: "#94a3b8", weight: 1.0, dash: "4 10", op: 0.28, cls: "" }
         ].forEach((r) => {
           L.circle([SBBR.lat, SBBR.lon], {
             radius: r.nm * NM_TO_METERS,
             color: r.color,
-            weight: 1.2,
+            weight: r.weight,
             opacity: r.op,
             dashArray: r.dash,
             fill: false,
             interactive: false
           }).addTo(this.ringsLayer);
 
-          const [tLat, tLon] = projectPoint(SBBR.lat, SBBR.lon, 0, r.nm);
+          const [tLat, tLon] = projectPoint(SBBR.lat, SBBR.lon, 45, r.nm);
           L.marker([tLat, tLon], {
             interactive: false,
             icon: L.divIcon({
               className: "ring-label-icon",
-              html: `<div style="font-family:monospace;font-size:10px;color:#e2e8f0;text-shadow:0 1px 3px #000;white-space:nowrap;transform:translate(-50%,-50%)">${r.label}</div>`
+              html: `<div class="ring-label-pill ${r.cls}">${r.label}</div>`
+            })
+          }).addTo(this.ringsLayer);
+        });
+
+        // Radiais cardeais sutis entre 30 NM e 87 NM
+        [
+          { deg: 0, text: "360°" },
+          { deg: 90, text: "090°" },
+          { deg: 180, text: "180°" },
+          { deg: 270, text: "270°" }
+        ].forEach((rad) => {
+          const pInner = projectPoint(SBBR.lat, SBBR.lon, rad.deg, 30);
+          const pOuter = projectPoint(SBBR.lat, SBBR.lon, rad.deg, 87);
+          L.polyline([pInner, pOuter], {
+            color: "#38bdf8",
+            weight: 0.9,
+            opacity: 0.22,
+            dashArray: "3 7",
+            interactive: false
+          }).addTo(this.ringsLayer);
+
+          const pTag = projectPoint(SBBR.lat, SBBR.lon, rad.deg, 58);
+          L.marker(pTag, {
+            interactive: false,
+            icon: L.divIcon({
+              className: "ring-label-icon",
+              html: `<div class="radial-deg-tag">${rad.text}</div>`
             })
           }).addTo(this.ringsLayer);
         });
       }
 
-      // Pistas 11L/29R e 11R/29L de SBBR e Cones de Aproximação de 10 NM
+      // Pistas 11L/29R e 11R/29L de SBBR, eixos estendidos (12 NM) e cones de aproximação
       SBBR.runways.forEach((rwy) => {
         L.polyline([[rwy.lat1, rwy.lon1], [rwy.lat2, rwy.lon2]], {
           color: "#fbbf24",
-          weight: 4,
+          weight: 3.5,
           opacity: 0.95
+        }).addTo(this.ringsLayer);
+
+        const ext11 = projectPoint(rwy.lat1, rwy.lon1, 268, 12);
+        const ext29 = projectPoint(rwy.lat2, rwy.lon2, 88, 12);
+        L.polyline([[rwy.lat1, rwy.lon1], ext11], {
+          color: "#38bdf8",
+          weight: 1.1,
+          opacity: 0.55,
+          dashArray: "4 6",
+          interactive: false
+        }).addTo(this.ringsLayer);
+        L.polyline([[rwy.lat2, rwy.lon2], ext29], {
+          color: "#38bdf8",
+          weight: 1.1,
+          opacity: 0.55,
+          dashArray: "4 6",
+          interactive: false
         }).addTo(this.ringsLayer);
 
         const c11Left = projectPoint(rwy.lat1, rwy.lon1, 268 - 7, 10);
         const c11Right = projectPoint(rwy.lat1, rwy.lon1, 268 + 7, 10);
         L.polygon([[rwy.lat1, rwy.lon1], c11Left, c11Right], {
           color: "#38bdf8",
-          weight: 1,
-          opacity: 0.4,
+          weight: 0.9,
+          opacity: 0.35,
           fillColor: "#38bdf8",
-          fillOpacity: 0.08,
+          fillOpacity: 0.07,
           interactive: false
         }).addTo(this.ringsLayer);
 
@@ -1218,25 +1311,25 @@
         const c29Right = projectPoint(rwy.lat2, rwy.lon2, 88 + 7, 10);
         L.polygon([[rwy.lat2, rwy.lon2], c29Left, c29Right], {
           color: "#38bdf8",
-          weight: 1,
-          opacity: 0.4,
+          weight: 0.9,
+          opacity: 0.35,
           fillColor: "#38bdf8",
-          fillOpacity: 0.08,
+          fillOpacity: 0.07,
           interactive: false
         }).addTo(this.ringsLayer);
       });
 
-      // Pins azuis estilo FR24 para SBBR e aeroportos regionais
+      // Pins compactos de cockpit escuro para SBBR e aeroportos regionais
       const allApts = [SBBR, ...Object.values(REGIONAL_AIRPORTS)];
       allApts.forEach((apt) => {
         const isMain = apt.icao === "SBBR";
         const iata = IATA_BY_ICAO[apt.icao] || apt.icao;
-        const label = isMain ? `${iata} (${apt.icao})` : iata;
+        const label = isMain ? `${iata} • ${apt.icao}` : iata;
         L.marker([apt.lat, apt.lon], {
           icon: L.divIcon({
             className: "airport-marker-wrap",
             html: `<div class="fr24-airport-pin ${isMain ? "main" : ""}">${label}</div>`,
-            iconAnchor: [24, 10]
+            iconAnchor: [24, 9]
           })
         })
           .bindTooltip(`${apt.icao} — ${apt.name}`)
@@ -1252,6 +1345,16 @@
         this.renderCanvas();
       }
       return this.ringsVisible;
+    }
+
+    toggleLabels() {
+      this.labelsVisible = !this.labelsVisible;
+      if (!this.useCanvas && this.latestFlights.length) {
+        this.updateFlights(this.latestFlights);
+      } else if (this.useCanvas) {
+        this.renderCanvas();
+      }
+      return this.labelsVisible;
     }
 
     centerOn(lat = SBBR.lat, lon = SBBR.lon, zoom = 8) {
@@ -1287,6 +1390,7 @@
 
       this.trailsLayer.clearLayers();
       const seenHexes = new Set();
+      const zoom = this.map ? this.map.getZoom() : 8;
 
       for (const fl of flights) {
         seenHexes.add(fl.hex);
@@ -1296,6 +1400,7 @@
         const color = isAlert ? meta.color : (isSelected ? "#ff7a00" : meta.color);
         const rot = fl.track != null ? fl.track : 0;
         const rotInt = Math.round(rot);
+        const showLabel = this.labelsVisible && (isSelected || isAlert || fl.distSBBR <= 45 || zoom >= 8);
 
         // Trilha histórica colorida por altitude (selecionado/alerta) ou compacta (últimos 10 pts)
         if (fl.history && fl.history.length >= 2) {
@@ -1322,6 +1427,19 @@
           }
         }
 
+        // Vetor de proa projetada (~2 min à frente) para voos selecionados ou em alerta
+        if ((isSelected || isAlert) && fl.track != null && fl.gs > 20) {
+          const projNM = Math.max(1.5, Math.min(18, (fl.gs / 60) * 2.0));
+          const [pLat, pLon] = projectPoint(fl.lat, fl.lon, fl.track, projNM);
+          L.polyline([[fl.lat, fl.lon], [pLat, pLon]], {
+            color,
+            weight: 1.8,
+            opacity: 0.85,
+            dashArray: "4 4",
+            interactive: false
+          }).addTo(this.trailsLayer);
+        }
+
         // Vetor tracejado até o aeroporto de destino selecionado
         const destCode = isSelected ? fl.destination : null;
         if (destCode && AIRPORTS_LOOKUP[destCode]) {
@@ -1345,11 +1463,12 @@
 
         const buildIcon = () => {
           const svgPlane = getAircraftSvgByType(fl.aircraftType, color, rotInt, isSelected, isAlert);
+          const lblCls = `aircraft-label ${isSelected ? "selected" : ""} ${showLabel ? "" : "hidden-label"}`.trim();
           const html = `
             <div class="fr24-plane-marker" style="color:${color}">
               ${isAlert ? '<span class="aircraft-pulse-ring"></span>' : ""}
               ${svgPlane}
-              <span class="aircraft-label ${isSelected ? "selected" : ""}" style="${isAlert && !isSelected ? `border-color:${color}` : ""}">${escapeHtml(rawLabelText)}</span>
+              <span class="${lblCls}" style="${isAlert && !isSelected ? `border-color:${color}` : ""}">${escapeHtml(rawLabelText)}</span>
             </div>
           `;
           return L.divIcon({
@@ -1365,6 +1484,7 @@
           marker._renderKey = renderKey;
           marker._rot = rotInt;
           marker._labelText = rawLabelText;
+          marker._showLabel = showLabel;
           marker._zOff = zOff;
           marker.on("click", () => {
             const latest = this.flightByHex.get(fl.hex) || fl;
@@ -1387,16 +1507,21 @@
               if (svgEl) svgEl.style.transform = `rotate(${rotInt}deg)`;
               marker._rot = rotInt;
             }
-            if (marker._labelText !== rawLabelText) {
+            if (marker._labelText !== rawLabelText || marker._showLabel !== showLabel) {
               const lblEl = el.querySelector(".aircraft-label");
-              if (lblEl) lblEl.textContent = rawLabelText;
+              if (lblEl) {
+                if (marker._labelText !== rawLabelText) lblEl.textContent = rawLabelText;
+                if (marker._showLabel !== showLabel) lblEl.classList.toggle("hidden-label", !showLabel);
+              }
               marker._labelText = rawLabelText;
+              marker._showLabel = showLabel;
             }
           } else {
             marker.setIcon(buildIcon());
             marker._renderKey = renderKey;
             marker._rot = rotInt;
             marker._labelText = rawLabelText;
+            marker._showLabel = showLabel;
           }
         }
       }
@@ -3502,6 +3627,7 @@
       // Controles do mapa
       const btnMapLayer = document.getElementById("btnMapLayer");
       if (btnMapLayer) {
+        btnMapLayer.textContent = this.radar.getCurrentLayerLabel();
         btnMapLayer.addEventListener("click", () => {
           btnMapLayer.textContent = this.radar.cycleBaseLayer();
         });
@@ -3514,6 +3640,13 @@
         const vis = this.radar.toggleRings();
         btnRings.classList.toggle("active", vis);
       });
+      const btnLabels = document.getElementById("btnToggleLabels");
+      if (btnLabels) {
+        btnLabels.addEventListener("click", () => {
+          const vis = this.radar.toggleLabels();
+          btnLabels.classList.toggle("active", vis);
+        });
+      }
       document.getElementById("btnToggleMode").addEventListener("click", () => {
         if (this.sim.active) {
           this._runSimTick();

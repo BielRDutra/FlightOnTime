@@ -1,4 +1,4 @@
-const CACHE_NAME = "bsb-alternados-v13";
+const CACHE_NAME = "bsb-alternados-v14";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
