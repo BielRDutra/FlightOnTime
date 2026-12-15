@@ -908,25 +908,58 @@ html, body {
   display: grid;
   /* minmax(0, …): as 6 abas cabem em telas de 360 px sem alargar o painel */
   grid-template-columns: repeat(6, minmax(0, 1fr));
+  container: panel-tabs / inline-size;
   background: #0b1120;
   border-bottom: 1px solid var(--border-subtle);
 }
 
+/* Barra fina: rótulo e contador na mesma linha, sem quebra */
 .tab-btn {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
-  gap: 4px 6px;
+  gap: 5px;
   min-width: 0;
-  padding: 11px 4px;
+  padding: 8px 4px;
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+/* Barra estreita (painel lateral ou celular): o contador fica logo abaixo
+   do rótulo, compacto, para o rótulo caber numa linha só */
+@container panel-tabs (max-width: 620px) {
+  .tab-btn {
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 2px 5px;
+    font-size: 0.7rem;
+  }
+
+  .tab-badge {
+    font-size: 0.52rem;
+    line-height: 1.3;
+    padding: 0 4px;
+  }
+}
+
+@container panel-tabs (max-width: 400px) {
+  .tab-btn {
+    font-size: 0.64rem;
+  }
+
+  .tab-badge {
+    font-size: 0.5rem;
+    padding: 0 3px;
+  }
 }
 
 .tab-btn.active {
@@ -937,8 +970,9 @@ html, body {
 
 .tab-badge {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
-  padding: 1px 6px;
+  font-size: 0.64rem;
+  line-height: 1.45;
+  padding: 0 5px;
   border-radius: 999px;
   background: var(--red-soft);
   color: #fca5a5;
@@ -3211,19 +3245,6 @@ html, body {
 
   .atc-vol-slider {
     display: none;
-  }
-
-  .tab-btn {
-    padding: 6px 2px;
-    font-size: 0.65rem;
-    gap: 3px;
-    white-space: nowrap;
-    min-width: 0;
-  }
-
-  .tab-badge {
-    font-size: 0.56rem;
-    padding: 1px 4px;
   }
 
   .map-tab-container {
