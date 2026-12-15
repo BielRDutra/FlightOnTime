@@ -12,6 +12,7 @@
 
   --cyan: #06b6d4;
   --cyan-soft: rgba(6, 182, 212, 0.14);
+  --watch-color: #22d3ee;
   --red: #ef4444;
   --red-soft: rgba(239, 68, 68, 0.16);
   --purple: #a855f7;
@@ -905,17 +906,20 @@ html, body {
 
 .panel-tabs {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  /* minmax(0, …): as 6 abas cabem em telas de 360 px sem alargar o painel */
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   background: #0b1120;
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .tab-btn {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 11px 8px;
+  gap: 4px 6px;
+  min-width: 0;
+  padding: 11px 4px;
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
@@ -2863,7 +2867,8 @@ html, body {
   }
 
   .main-grid {
-    grid-template-columns: 1fr;
+    /* minmax(0, …): a coluna segue a largura da tela, sem alargar pelo conteúdo */
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(200px, 44fr) minmax(240px, 56fr);
     flex: 1;
     min-height: 0;
@@ -3401,4 +3406,101 @@ html, body {
   .empty-icon {
     display: none;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Aba Meus Voos (voos monitorados)
+   --------------------------------------------------------------------------- */
+.watchlist-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.watchlist-form-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.watchlist-field {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.watchlist-notify {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.watchlist-error {
+  min-height: 1em;
+  color: #fb7185;
+  font-size: 0.72rem;
+}
+
+.watchlist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 16px;
+  overflow-y: auto;
+}
+
+.watch-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid #475569;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.watch-card.on-radar {
+  border-left-color: var(--watch-color, #22d3ee);
+}
+
+.watch-card.editing {
+  outline: 1px dashed var(--watch-color, #22d3ee);
+}
+
+.watch-card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.watch-card-body strong {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+
+.watch-card-body small {
+  display: block;
+  color: var(--text-dim);
+  font-size: 0.7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watch-card-status.on-radar {
+  color: var(--watch-color, #22d3ee);
+}
+
+.watch-card-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.aircraft-label.watched {
+  border-color: var(--watch-color, #22d3ee);
+  color: var(--watch-color, #22d3ee);
 }

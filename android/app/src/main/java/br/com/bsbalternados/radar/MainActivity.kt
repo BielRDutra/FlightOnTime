@@ -1,280 +1,90 @@
 package br.com.bsbalternados.radar
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.webkit.JavascriptInterface
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
+import android.view.WindowManager
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
-import java.io.ByteArrayInputStream
-import java.util.concurrent.atomic.AtomicInteger
+import br.com.bsbalternados.radar.config.AppConfig
+import br.com.bsbalternados.radar.notifications.AlertNotifier
+import br.com.bsbalternados.radar.power.BackgroundWakeLock
+import br.com.bsbalternados.radar.web.AndroidBridge
+import br.com.bsbalternados.radar.web.LocalApiRouter
+import br.com.bsbalternados.radar.web.RadarWebViewClient
+import br.com.bsbalternados.radar.web.applyRadarSettings
 
+/** Tela única: abre o Web App do radar numa WebView com API local e alertas nativos. */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
-    private var wakeLock: PowerManager.WakeLock? = null
-    private val notifCounter = AtomicInteger(100)
+    private lateinit var notifier: AlertNotifier
+    private lateinit var backgroundWakeLock: BackgroundWakeLock
 
-    companion object {
-        private const val CHANNEL_ID = "bsb_alternados_alerts"
-        private const val REQ_POST_NOTIFICATIONS = 1001
-        private const val APP_ORIGIN = "https://appassets.androidplatform.net"
-    }
-
-    @SuppressLint("SetJavaScriptEnabled", "WakelockTimeout")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        createNotificationChannel()
-        requestNotificationPermissionIfNeeded()
-        acquireBackgroundWakeLock()
+        notifier = AlertNotifier(this, MainActivity::class.java).apply {
+            createChannel()
+            requestPermissionIfNeeded(this@MainActivity)
+        }
+        backgroundWakeLock = BackgroundWakeLock(this).apply { acquire() }
 
-        webView = WebView(this)
-        webView.setBackgroundColor(android.graphics.Color.parseColor("#070b14"))
+        webView = createWebView()
         setContentView(webView)
+        registerBackHandler()
 
+        webView.loadUrl(AppConfig.START_URL)
+    }
+
+    override fun onDestroy() {
+        if (::backgroundWakeLock.isInitialized) backgroundWakeLock.release()
+        if (::webView.isInitialized) webView.destroy()
+        super.onDestroy()
+    }
+
+    private fun createWebView(): WebView {
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
-        webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            mediaPlaybackRequiresUserGesture = false
-            // Segurança: bloqueia conteúdo HTTP misto e acesso a arquivos locais
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            allowFileAccess = false
-            allowContentAccess = false
-            javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
-            safeBrowsingEnabled = true
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            userAgentString = "$userAgentString BSBAlternadosAndroid/1.0"
+        return WebView(this).apply {
+            setBackgroundColor(Color.parseColor(AppConfig.BACKGROUND_COLOR_HEX))
+            applyRadarSettings()
+            addJavascriptInterface(AndroidBridge(notifier, this@MainActivity::applyKeepScreenOn), BRIDGE_NAME)
+            webViewClient = RadarWebViewClient(assetLoader, LocalApiRouter(), this@MainActivity::openInBrowser)
         }
+    }
 
-        webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(
-                view: WebView,
-                request: WebResourceRequest
-            ): WebResourceResponse? {
-                val uri = request.url
-                if (uri.host == "appassets.androidplatform.net") {
-                    val path = uri.path ?: "/"
-                    if (path.startsWith("/api/")) {
-                        return handleNativeApi(uri)
-                    }
-                    return assetLoader.shouldInterceptRequest(uri)
-                }
-                return super.shouldInterceptRequest(view, request)
-            }
-
-            override fun shouldOverrideUrlLoading(
-                view: WebView,
-                request: WebResourceRequest
-            ): Boolean {
-                val url = request.url.toString()
-                if (url.startsWith(APP_ORIGIN)) {
-                    return false
-                }
-                // Abre links externos (LiveATC, Aeroescuta, YouTube) no navegador quando clicados.
-                // Somente http(s) — bloqueia intent://, file:// e outros esquemas.
-                if (request.isForMainFrame) {
-                    val scheme = request.url.scheme?.lowercase()
-                    if (scheme != "https" && scheme != "http") return true
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                    } catch (_: Exception) {
-                    }
-                    return true
-                }
-                return false
-            }
-        }
-
+    /** "Voltar" navega no histórico; sem histórico, manda o app para segundo plano sem parar rádio e monitoramento. */
+    private fun registerBackHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (::webView.isInitialized && webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    // Move para segundo plano em vez de encerrar o rádio/monitoramento
-                    moveTaskToBack(true)
-                }
+                if (webView.canGoBack()) webView.goBack() else moveTaskToBack(true)
             }
         })
-
-        webView.loadUrl("$APP_ORIGIN/index.html")
     }
 
-    private fun handleNativeApi(uri: Uri): WebResourceResponse {
-        val corsHeaders = mapOf(
-            "Cache-Control" to "no-store, no-cache",
-            "X-Content-Type-Options" to "nosniff"
-        )
-        return when (uri.path) {
-            "/api/health" -> jsonResponse(
-                """{"ok":true,"service":"bsb-alternados-android","airport":"SBBR"}""",
-                corsHeaders
-            )
-            "/api/adsb" -> jsonResponse(RadarNativeApi.fetchMergedAdsbJson(), corsHeaders)
-            "/api/metar" -> jsonResponse(RadarNativeApi.fetchMetarJson(), corsHeaders)
-            "/api/routes" -> jsonResponse(
-                """{"ok":false,"fallback_client":true,"routes":[]}""",
-                corsHeaders
-            )
-            "/api/atc-stream" -> {
-                val station = uri.getQueryParameter("station") ?: "BSB_1285"
-                val handle = try {
-                    RadarNativeApi.openAtcStream(station)
-                } catch (_: Exception) {
-                    null
-                }
-                if (handle != null) {
-                    WebResourceResponse(handle.contentType, null, 200, "OK", corsHeaders, handle.stream)
-                } else {
-                    jsonResponse("""{"ok":false,"error":"Stream unavailable"}""", corsHeaders, 502)
-                }
+    private fun openInBrowser(uri: Uri) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+    }
+
+    /** Chamado pelo JavaScript (fora da thread principal). */
+    private fun applyKeepScreenOn(enabled: Boolean) {
+        runOnUiThread {
+            if (enabled) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-            else -> jsonResponse("""{"ok":false,"error":"Not found"}""", corsHeaders, 404)
+            if (::webView.isInitialized) webView.keepScreenOn = enabled
         }
     }
 
-    private fun jsonResponse(
-        body: String,
-        headers: Map<String, String>,
-        status: Int = 200
-    ): WebResourceResponse {
-        val bytes = body.toByteArray(Charsets.UTF_8)
-        return WebResourceResponse(
-            "application/json",
-            "utf-8",
-            status,
-            if (status == 200) "OK" else "Error",
-            headers,
-            ByteArrayInputStream(bytes)
-        )
-    }
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Alertas SBBR (Alternados e Arremetidas)",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Alertas em tempo real de voos alternando ou arremetendo em Brasília (SBBR)"
-                enableVibration(true)
-            }
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.createNotificationChannel(channel)
-        }
-    }
-
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    REQ_POST_NOTIFICATIONS
-                )
-            }
-        }
-    }
-
-    @SuppressLint("WakelockTimeout")
-    private fun acquireBackgroundWakeLock() {
-        try {
-            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BSBRadar::BackgroundMonitoring")
-            wakeLock?.acquire()
-        } catch (_: Exception) {
-        }
-    }
-
-    override fun onDestroy() {
-        try {
-            if (wakeLock?.isHeld == true) {
-                wakeLock?.release()
-            }
-        } catch (_: Exception) {
-        }
-        if (::webView.isInitialized) {
-            webView.destroy()
-        }
-        super.onDestroy()
-    }
-
-    inner class AndroidBridge {
-        @JavascriptInterface
-        fun showNotification(rawTitle: String, rawBody: String) {
-            val title = rawTitle.take(80)
-            val body = rawBody.take(500)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val granted = ContextCompat.checkSelfPermission(
-                    this@MainActivity,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
-                if (!granted) return
-            }
-
-            val tapIntent = Intent(this@MainActivity, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            val pendingIntent = PendingIntent.getActivity(this@MainActivity, 0, tapIntent, pendingFlags)
-
-            val builder = NotificationCompat.Builder(this@MainActivity, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_radar)
-                .setContentTitle(title.ifBlank { "Flight on time" })
-                .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
-                .setAutoCancel(true)
-                .setContentIntent(pendingIntent)
-
-            NotificationManagerCompat.from(this@MainActivity)
-                .notify(notifCounter.incrementAndGet(), builder.build())
-        }
-
-        @JavascriptInterface
-        fun setKeepScreenOn(enabled: Boolean) {
-            runOnUiThread {
-                if (enabled) {
-                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                } else {
-                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                }
-                if (::webView.isInitialized) {
-                    webView.keepScreenOn = enabled
-                }
-            }
-        }
+    private companion object {
+        const val BRIDGE_NAME = "AndroidBridge"
     }
 }

@@ -50,17 +50,37 @@ A pasta `android/` contém um aplicativo Android nativo em Kotlin que roda **100
 
 ## Estrutura de Arquivos
 
-- `server.py` — Servidor HTTP multithreaded + proxy paralelo ADS-B, METAR e streaming `/api/atc-stream`.
-- `index.html` — Estrutura do Web App / PWA (mapa radar, painel lateral com 4 abas e mini-player VHF).
+- `server.py` — Ponto de entrada (`python3 server.py [porta]`); a implementação fica em `backend/`.
+- `backend/` — Servidor HTTP multithreaded + proxy paralelo ADS-B, METAR e streaming VHF, organizado em camadas:
+  - `config.py` — Configuração via variáveis de ambiente (`Settings`) e constantes (limites, CSP, allowlist).
+  - `infra/` — Utilitários técnicos: cliente HTTP, cache com TTL, limitadores (taxa e streams), arquivos estáticos em memória (gzip + ETag), git, log e rede.
+  - `domain/` — Dados de referência: aeroportos (IATA → ICAO, área monitorada) e estações VHF.
+  - `services/` — Um serviço por recurso da API: `adsb_service` (+ `adsb_normalizers`), `metar_service`, `route_service`, `atc_service` e `apk_service`.
+  - `web/` — `router.py` (tabela método + caminho), `controllers.py` (rotas `/api/*`) e `handler.py` (HTTP, estáticos, cabeçalhos de segurança).
+  - `app.py` — Monta serviços, rotas e o servidor.
+- `index.html` — Estrutura do Web App / PWA (mapa radar, painel lateral com 5 abas e mini-player VHF).
 - `styles.css` — Tema aeronáutico escuro, marcadores FR24 e layout responsivo.
-- `app.js` — Motor geodésico/heurístico (`FlightTrackerEngine`), controlador de mapa (`RadarMapController`), rádio VHF (`AtcRadioController`), alertas (`AlertDispatcher` com ponte Android) e simulador (`SimulationEngine`).
+- `js/` — Front-end em módulos ES nativos (sem etapa de build), carregado por `js/main.js`:
+  - `config/` — dados fixos: aeroportos, companhias aéreas e filtros, tipos de alerta, canais VHF e camadas do mapa.
+  - `utils/` — funções puras de geodésia, formatação, DOM e ponte Android (`window.AndroidBridge`).
+  - `data/` — acesso a dados: ADS-B, rotas, METAR, status do servidor/APK e o CRUD das configurações do usuário (`LocalDocumentRepository` sobre o `localStorage`: criar, ler, atualizar e apagar/restaurar o padrão) e dos voos monitorados (`WatchlistRepository`).
+  - `domain/` — regras de negócio sem DOM: detecção de órbitas e arremetidas (`FlightTrackerEngine`), simulador (`SimulationEngine`), meteorologia/pista ativa, o esquema das configurações (`settings.js`: padrões, limites e validação) e as regras dos voos monitorados (`watchlist.js`: validação, comparação com o radar e detecção de chegada).
+  - `services/` — alertas sonoros, voz e notificações (`AlertDispatcher`) e tela sempre acesa (`ScreenWakeLock`).
+  - `ui/` — telas: mapa radar (Leaflet ou Canvas), rádio VHF (`atc/`), painéis de alertas, voos, voos monitorados (aba Meus Voos), estilos e camadas do mapa (aba Mapa), METAR e regras, cartão do voo, modal do APK e tela de carregamento.
+  - `app.js` — controlador principal (`FlightOnTimeApp`) que liga tudo; fica exposto em `window.bsbApp` para depuração.
+  - Os módulos precisam ser servidos por HTTP(S) (servidor local, Render ou WebView do Android); abrir o `index.html` direto do disco (`file://`) não funciona.
 - `manifest.json`, `sw.js`, `icon.svg` — Configuração PWA instalável e notificações.
-- `android/` — Projeto Android nativo (`MainActivity.kt`, `RadarNativeApi.kt` e configuração Gradle).
+- `android/` — Projeto Android nativo (WebView com o Web App + API local no aparelho, configuração Gradle). Código em `app/src/main/java/br/com/bsbalternados/radar/`:
+  - `MainActivity.kt` — Tela única: monta a WebView, liga as peças e trata o botão Voltar.
+  - `config/` — Endereço interno da WebView, aeroporto de referência (SBBR), área monitorada e conversão IATA → ICAO.
+  - `data/` — Dados sem dependência do Android: cliente HTTP (`http/`), fontes ADS-B com normalização e mesclagem (`adsb/`), METAR (`metar/`) e áudio dos receptores VHF (`atc/`).
+  - `web/` — `LocalApiRouter` (rotas `/api/*` atendidas no aparelho), `RadarWebViewClient` (assets, API ou navegador externo), `AndroidBridge` (`window.AndroidBridge`) e configurações de segurança da WebView.
+  - `notifications/` e `power/` — Notificações de alerta e wake lock para o monitoramento continuar com a tela apagada.
 - `.github/workflows/android-apk.yml` — Compilação automática do `.apk` no GitHub Actions.
 
 ## Segurança
 
-- O servidor só entrega os arquivos públicos do app (`index.html`, `app.js`, `styles.css`, `sw.js`, `manifest.json`, ícones e o APK). Código-fonte, `.git/`, `.env` e a pasta `android/` não são acessíveis pela web.
+- O servidor só entrega os arquivos públicos do app (`index.html`, os módulos de `js/`, `styles.css`, `sw.js`, `manifest.json`, ícones e o APK). Código-fonte (incluindo `backend/`), `.git/`, `.env` e a pasta `android/` não são acessíveis pela web.
 - Cabeçalhos de segurança (CSP, `X-Frame-Options`, `nosniff`, HSTS no Render) em todas as respostas.
 - Limite de requisições por IP nas rotas `/api/*` (padrão 120/min, ajustável via `RATE_LIMIT_PER_MIN`) e limite de streams VHF simultâneos (`MAX_ATC_STREAMS`).
 - A sincronização do APK via `git fetch` só roda quando a requisição vem do próprio PC (`localhost`) e fica desligada no Render (`ALLOW_APK_GIT_SYNC=0`).
