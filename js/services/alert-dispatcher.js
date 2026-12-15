@@ -145,7 +145,7 @@ export class AlertDispatcher {
   testAlert() {
     this.unlockAudio();
     this.playTone(AlertType.GO_AROUND);
-    this.speak("Teste de alerta sonoro ativado. Radar Brasília monitorando órbitas e arremetidas.");
+    this.speak("Teste de alerta sonoro ativado. Radar Brasília monitorando órbitas, arremetidas e alternados.");
     this.sendNotification(
       "Flight on time — Teste OK",
       "Alertas sonoros e notificações operacionais em Brasília (SBBR).",

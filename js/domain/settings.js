@@ -43,6 +43,7 @@ const oneOf = (defaultValue, allowed) => ({
 export const SETTINGS_SCHEMA = Object.freeze({
   enableGoAround: bool(true),
   enableHolding: bool(true),
+  enableDivert: bool(true),
   soundEnabled: bool(true),
   ttsEnabled: bool(true),
   keepScreenOn: bool(false),

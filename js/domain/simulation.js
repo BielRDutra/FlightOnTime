@@ -1,8 +1,17 @@
 /**
- * Simulador de cenário real: tempestade CB em SBBR com arremetidas e órbitas de espera.
+ * Simulador de cenário real: tempestade CB em SBBR com arremetidas, órbitas de
+ * espera e alternados — e um voo para Goiânia seguindo o plano, que NÃO deve alertar.
  */
 
-import { projectPoint } from "../utils/geo.js";
+import { REGIONAL_AIRPORTS, SBBR } from "../config/airports.js";
+import { bearingDeg, projectPoint } from "../utils/geo.js";
+
+const SBGO = REGIONAL_AIRPORTS.SBGO;
+/** Posição a ``distNM`` de SBBR na radial ``radialDeg``. */
+const fromSBBR = (radialDeg, distNM) => projectPoint(SBBR.lat, SBBR.lon, radialDeg, distNM);
+const [DIVERT_FROM_LAT, DIVERT_FROM_LON] = fromSBBR(245, 14);
+const [DIVERT_TO_LAT, DIVERT_TO_LON] = fromSBBR(200, 22);
+const [GYN_PLAN_LAT, GYN_PLAN_LON] = fromSBBR(40, 24);
 
 const PREWARM_FRAMES = 7;
 /** Horas simuladas por passo (~28s de deslocamento por tick). */
@@ -19,6 +28,12 @@ const INITIAL_FLEET = Object.freeze([
   { hex: "e48380", flight: "TAM3804", r: "PR-TYF", t: "A321", origin: "SBSV", destination: "SBBR", lat: -15.20, lon: -47.82, alt: 12000, gs: 225, track: 90, baro_rate: 0, role: "HOLDING_N", squawk: "4155" },
   // Órbita de espera ao sul da TMA (~43 NM)
   { hex: "e49191", flight: "GLO1910", r: "PR-VBF", t: "B38M", origin: "SBSP", destination: "SBBR", lat: -16.58, lon: -48.05, alt: 14000, gs: 230, track: 270, baro_rate: 0, role: "HOLDING_S", squawk: "4188" },
+  // Alternado DE SBBR: plano SBGR→SBBR, desiste na aproximação e segue para Goiânia
+  { hex: "e48c21", flight: "GLO1423", r: "PR-GXA", t: "B38M", origin: "SBGR", destination: "SBBR", lat: DIVERT_FROM_LAT, lon: DIVERT_FROM_LON, alt: 7000, gs: 320, track: 240, baro_rate: 1500, role: "DIVERT_FROM", squawk: "4201" },
+  // Alternado PARA SBBR: plano SBPA→SBBE (Belém), desce para pousar em Brasília
+  { hex: "e48d77", flight: "AZU4570", r: "PR-AXH", t: "E295", origin: "SBPA", destination: "SBBE", lat: DIVERT_TO_LAT, lon: DIVERT_TO_LON, alt: 9500, gs: 240, track: 20, baro_rate: -1200, role: "DIVERT_TO", squawk: "4377" },
+  // Controle: SBSV→SBGO passando por Brasília e descendo para Goiânia (segue o plano: sem alerta)
+  { hex: "e48e05", flight: "GLO1622", r: "PR-GUM", t: "B738", origin: "SBSV", destination: "SBGO", lat: GYN_PLAN_LAT, lon: GYN_PLAN_LON, alt: 16000, gs: 300, track: 235, baro_rate: -1500, role: "PLANNED_SBGO", squawk: "4410" },
   // Voo normal cruzando a região
   { hex: "e40080", flight: "FAB2580", r: "FAB2580", t: "E135", origin: "SBRF", destination: "SBBR", lat: -14.85, lon: -46.85, alt: 28000, gs: 430, track: 228, baro_rate: -1100, role: "NORMAL", squawk: "2051" }
 ]);
@@ -59,6 +74,25 @@ const BEHAVIORS = Object.freeze({
   }),
   HOLDING_N: holdingProfile(58),
   HOLDING_S: holdingProfile(54),
+  // Sai da aproximação rumo a Goiânia, subindo
+  DIVERT_FROM: (plane) => {
+    plane.track = Math.round(bearingDeg(plane.lat, plane.lon, SBGO.lat, SBGO.lon));
+    plane.baro_rate = plane.alt < 15000 ? 1500 : 0;
+    plane.alt = Math.min(15000, plane.alt + 400);
+  },
+  // Desce em direção a SBBR até o circuito de pouso
+  DIVERT_TO: (plane) => {
+    plane.track = Math.round(bearingDeg(plane.lat, plane.lon, SBBR.lat, SBBR.lon));
+    plane.baro_rate = plane.alt > 5000 ? -1200 : 0;
+    plane.alt = Math.max(5000, plane.alt - 350);
+    plane.gs = Math.max(160, plane.gs - 8);
+  },
+  // Chegada normal em Goiânia: proa para SBGO, descendo
+  PLANNED_SBGO: (plane) => {
+    plane.track = Math.round(bearingDeg(plane.lat, plane.lon, SBGO.lat, SBGO.lon));
+    plane.baro_rate = plane.alt > 6000 ? -1500 : 0;
+    plane.alt = Math.max(6000, plane.alt - 500);
+  },
   NORMAL: () => {}
 });
 

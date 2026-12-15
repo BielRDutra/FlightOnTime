@@ -55,7 +55,7 @@
       <div class="loader-brand">
         <div class="loader-kicker">ATC • RADAR TMA BRASÍLIA</div>
         <h2 class="loader-title">Flight on time <span class="icao-pill">SBBR</span></h2>
-        <p class="loader-subtitle">Monitoramento TMA Brasília • Órbitas e Arremetidas</p>
+        <p class="loader-subtitle">Monitoramento TMA Brasília • Órbitas, Arremetidas e Alternados</p>
       </div>
 
       <div class="loader-progress-wrap">
@@ -98,7 +98,7 @@
         </div>
         <div class="brand-text">
           <h1>Flight on time <span class="icao-pill">SBBR</span></h1>
-          <p class="subtitle">Monitoramento TMA Brasília • Órbitas e Arremetidas (ADS-B + METAR)</p>
+          <p class="subtitle">Monitoramento TMA Brasília • Órbitas, Arremetidas e Alternados (ADS-B + METAR)</p>
         </div>
       </div>
 
@@ -146,9 +146,9 @@
           <span id="btnPushLabel">Notificações Push</span>
         </button>
 
-        <button id="btnSim" class="btn btn-warning" type="button" title="Simular cenário real de tempestade em SBBR com órbitas e arremetidas">
+        <button id="btnSim" class="btn btn-warning" type="button" title="Simular cenário real de tempestade em SBBR com órbitas, arremetidas e alternados">
           <span class="btn-icon">⚡</span>
-          <span id="btnSimLabel">Simular Órbitas e Arremetidas</span>
+          <span id="btnSimLabel">Simular Alertas</span>
         </button>
 
         <button id="btnDownloadApk" class="btn btn-apk" type="button" title="Baixar aplicativo Android (.apk) pronto para instalar">
@@ -201,6 +201,8 @@
           <div class="legend-title">Legenda Radar</div>
           <div class="legend-item"><span class="swatch swatch-goaround"></span> Arremetida (Go-Around)</div>
           <div class="legend-item"><span class="swatch swatch-holding"></span> Em Órbita / Espera</div>
+          <div class="legend-item"><span class="swatch swatch-divert-from"></span> Alternou de SBBR</div>
+          <div class="legend-item"><span class="swatch swatch-divert-to"></span> Alternou para SBBR</div>
           <div class="legend-item"><span class="swatch swatch-normal"></span> Tráfego Normal</div>
         </div>
 
@@ -315,7 +317,7 @@
         <!-- Aba 1: Alertas Ativos & Histórico -->
         <div id="tab-alerts" class="tab-content active">
           <div class="tab-toolbar">
-            <span class="toolbar-info" id="alertSummaryText">Monitorando órbitas e arremetidas em SBBR...</span>
+            <span class="toolbar-info" id="alertSummaryText">Monitorando órbitas, arremetidas e alternados em SBBR...</span>
             <button id="btnClearAlerts" class="btn btn-xs btn-ghost" type="button">Limpar Histórico</button>
           </div>
           <div class="alert-airline-filter-bar" aria-label="Filtrar alertas por companhia aérea">
@@ -339,7 +341,7 @@
             <div class="empty-state">
               <div class="empty-icon">📡</div>
               <h4>Nenhuma órbita ou arremetida detectada no momento</h4>
-              <p>O radar está analisando trajetórias e cabeceiras na TMA Brasília. Você também pode clicar em <strong>Simular Órbitas e Arremetidas</strong> para testar os alertas agora.</p>
+              <p>O radar está analisando trajetórias e cabeceiras na TMA Brasília. Você também pode clicar em <strong>Simular Alertas</strong> para testar os alertas agora.</p>
             </div>
           </div>
         </div>
@@ -681,6 +683,14 @@
                 <span>
                   <strong>Órbita de Espera (Holding TMA SBBR)</strong>
                   <small>Giro líquido ≥ 300° no mesmo sentido em circuito fechado entre os anéis de 30 e 87 NM de Brasília (exclui terminal/voos normais de SBGO).</small>
+                </span>
+              </label>
+
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleDivert" checked />
+                <span>
+                  <strong>Alternados (mudança de rota confirmada)</strong>
+                  <small>Só alerta quando o voo contraria o plano de voo conhecido: ia para SBBR, chegou à aproximação e seguiu para outro aeroporto; ou ia para outro destino e desce para pousar em SBBR. Voos sem rota conhecida, escalas e voos seguindo o plano (ex.: para Goiânia) não geram alerta.</small>
                 </span>
               </label>
             </div>

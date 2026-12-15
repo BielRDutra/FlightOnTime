@@ -442,7 +442,7 @@ export class FlightOnTimeApp {
     this.sim.stop();
     this._stopSimTimer();
     byId("btnSim").classList.remove("sim-active");
-    setText("btnSimLabel", "Simular Órbitas e Arremetidas");
+    setText("btnSimLabel", "Simular Alertas");
     setSourceIndicator("Conectando ADS-B...", SourceMode.LIVE);
 
     if (this.initialBootDone) {
@@ -471,7 +471,7 @@ export class FlightOnTimeApp {
       const { aircraft, sourceLabel } = await fetchAircraft();
       setSourceIndicator(sourceLabel, SourceMode.LIVE);
       const routes = await fetchMissingRoutes(aircraft, (callsign) => this.tracker.hasRoute(callsign));
-      routes.forEach(({ callsign, origin, destination }) => this.tracker.setRoute(callsign, origin, destination));
+      routes.forEach(({ callsign, origin, destination, stops }) => this.tracker.setRoute(callsign, origin, destination, { stops }));
       this._processSnapshot(aircraft);
     } catch (_err) {
       setSourceIndicator("Sem sinal ADS-B (use Simular)", SourceMode.ERROR);

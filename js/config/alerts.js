@@ -5,10 +5,24 @@
 export const AlertType = Object.freeze({
   GO_AROUND: "GO_AROUND_SBBR",
   HOLDING: "HOLDING_SBBR",
+  DIVERT_FROM: "DIVERT_FROM_SBBR",
+  DIVERT_TO: "DIVERT_TO_SBBR",
   NORMAL: "NORMAL"
 });
 
 export const ALERT_META = Object.freeze({
+  [AlertType.DIVERT_FROM]: {
+    label: "ALTERNOU DE SBBR",
+    color: "#c084fc",
+    ttsPrefix: "Alerta de alternado saindo de Brasília",
+    priority: 3
+  },
+  [AlertType.DIVERT_TO]: {
+    label: "ALTERNOU PARA SBBR",
+    color: "#38bdf8",
+    ttsPrefix: "Alerta de alternado para Brasília",
+    priority: 3
+  },
   [AlertType.GO_AROUND]: {
     label: "ARREMETIDA EM SBBR",
     color: "#fb7185",

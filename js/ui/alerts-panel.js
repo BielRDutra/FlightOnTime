@@ -41,7 +41,7 @@ function summaryText(total, visible) {
       : `${visible} de ${total} evento(s) (filtrado por Cia)`;
   }
   if (total > 0) return `0 exibido(s) (${total} oculto(s) pelo filtro)`;
-  return "Monitorando órbitas e arremetidas em SBBR...";
+  return "Monitorando órbitas, arremetidas e alternados em SBBR...";
 }
 
 function alertCard(alert, onSelect) {
@@ -56,7 +56,7 @@ function alertCard(alert, onSelect) {
             <span class="alert-callsign">${escapeHtml(alert.callsign)}</span>
             <span class="alert-airline">${escapeHtml(alert.airline)} • ${escapeHtml(alert.aircraftType)} (${escapeHtml(alert.registration)})</span>
           </div>
-          <div class="alert-route-box">${escapeHtml(alert.origin)} → <strong>${escapeHtml(alert.originalDest)}</strong></div>
+          <div class="alert-route-box">${routeHtml(alert)}</div>
           <div class="alert-metrics">
             <span>Dist BSB: ${alert.distSBBR.toFixed(1)} NM</span>
             <span>Alt: ${formatAlt(alert.alt)}</span>
@@ -66,6 +66,15 @@ function alertCard(alert, onSelect) {
         `;
   card.addEventListener("click", () => onSelect(alert));
   return card;
+}
+
+/** Rota do alerta; no alternado, o destino planejado aparece riscado antes do novo destino. */
+function routeHtml(alert) {
+  const origin = escapeHtml(alert.origin);
+  if (alert.alternateDest && alert.alternateDest !== alert.originalDest) {
+    return `${origin} → <s>${escapeHtml(alert.originalDest)}</s> → <strong>${escapeHtml(alert.alternateDest)}</strong>`;
+  }
+  return `${origin} → <strong>${escapeHtml(alert.originalDest)}</strong>`;
 }
 
 function hiddenByFilterHtml(hiddenCount) {
@@ -83,7 +92,7 @@ const NO_ALERTS_HTML = `
             <div class="empty-state">
               <div class="empty-icon">📡</div>
               <h4>Nenhuma órbita ou arremetida detectada no momento</h4>
-              <p>O radar está analisando trajetórias e cabeceiras na TMA Brasília. Você também pode clicar em <strong>Simular Órbitas e Arremetidas</strong> para testar os alertas agora.</p>
+              <p>O radar está analisando trajetórias e cabeceiras na TMA Brasília. Você também pode clicar em <strong>Simular Alertas</strong> para testar os alertas agora.</p>
             </div>
           `;
 

@@ -64,7 +64,7 @@ A pasta `android/` contém um aplicativo Android nativo em Kotlin que roda **100
   - `config/` — dados fixos: aeroportos, companhias aéreas e filtros, tipos de alerta, canais VHF e camadas do mapa.
   - `utils/` — funções puras de geodésia, formatação, DOM e ponte Android (`window.AndroidBridge`).
   - `data/` — acesso a dados: ADS-B, rotas, METAR, status do servidor/APK e o CRUD das configurações do usuário (`LocalDocumentRepository` sobre o `localStorage`: criar, ler, atualizar e apagar/restaurar o padrão) e dos voos monitorados (`WatchlistRepository`).
-  - `domain/` — regras de negócio sem DOM: detecção de órbitas e arremetidas (`FlightTrackerEngine`), simulador (`SimulationEngine`), meteorologia/pista ativa, o esquema das configurações (`settings.js`: padrões, limites e validação) e as regras dos voos monitorados (`watchlist.js`: validação, comparação com o radar e detecção de chegada).
+  - `domain/` — regras de negócio sem DOM: detecção de órbitas, arremetidas e alternados (`FlightTrackerEngine` e `divert-detector.js`), simulador (`SimulationEngine`), meteorologia/pista ativa, o esquema das configurações (`settings.js`: padrões, limites e validação) e as regras dos voos monitorados (`watchlist.js`: validação, comparação com o radar e detecção de chegada).
   - `services/` — alertas sonoros, voz e notificações (`AlertDispatcher`) e tela sempre acesa (`ScreenWakeLock`).
   - `ui/` — telas: mapa radar (Leaflet ou Canvas), rádio VHF (`atc/`), painéis de alertas, voos, voos monitorados (aba Meus Voos), estilos e camadas do mapa (aba Mapa), METAR e regras, cartão do voo, modal do APK e tela de carregamento.
   - `app.js` — controlador principal (`FlightOnTimeApp`) que liga tudo; fica exposto em `window.bsbApp` para depuração.

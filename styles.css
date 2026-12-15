@@ -536,6 +536,8 @@ html, body {
 
 .swatch-goaround { background: #fb7185; box-shadow: 0 0 8px #fb7185; }
 .swatch-holding { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+.swatch-divert-from { background: #c084fc; box-shadow: 0 0 8px #c084fc; }
+.swatch-divert-to { background: #38bdf8; box-shadow: 0 0 8px #38bdf8; }
 .swatch-normal { background: #fbbf24; box-shadow: 0 0 6px rgba(251, 191, 36, 0.75); }
 
 .map-controls-overlay {
@@ -1066,6 +1068,8 @@ html, body {
 
 .alert-card.type-GO_AROUND_SBBR { border-left-color: #fb7185; }
 .alert-card.type-HOLDING_SBBR { border-left-color: var(--amber); }
+.alert-card.type-DIVERT_FROM_SBBR { border-left-color: #c084fc; }
+.alert-card.type-DIVERT_TO_SBBR { border-left-color: #38bdf8; }
 
 .alert-card-top {
   display: flex;
@@ -1086,6 +1090,9 @@ html, body {
 
 .pill-GO_AROUND_SBBR { background: rgba(251, 113, 133, 0.2); color: #fecdd3; }
 .pill-HOLDING_SBBR { background: var(--amber-soft); color: #fde68a; }
+.pill-DIVERT_FROM_SBBR { background: rgba(192, 132, 252, 0.2); color: #e9d5ff; }
+.pill-DIVERT_TO_SBBR { background: rgba(56, 189, 248, 0.2); color: #bae6fd; }
+.alert-route-box s { color: var(--text-muted); }
 
 .alert-time {
   font-family: var(--font-mono);

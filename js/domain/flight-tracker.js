@@ -1,12 +1,14 @@
 /**
  * Motor heurístico: acompanha o histórico de cada aeronave e detecta
- * arremetidas (go-around) e órbitas de espera (holding) em SBBR.
+ * arremetidas (go-around), órbitas de espera (holding) e alternados
+ * (mudança de rota confirmada em relação ao plano de voo) em SBBR.
  */
 
 import { getAirlineCategory, getAirlineName } from "../config/airlines.js";
 import { REGIONAL_AIRPORTS, SBBR } from "../config/airports.js";
 import { AlertType, getAlertMeta, isAlertStatus } from "../config/alerts.js";
 import { GROUND, UNKNOWN } from "../utils/format.js";
+import { DivertDirection, detectDivert, updateFlightPlan } from "./divert-detector.js";
 import { haversineNM, isAlignedWithSBBRRunways, isOnSBBRRunwayAxis, signedAngleDiff } from "../utils/geo.js";
 
 const HISTORY_LIMIT = 35;
@@ -81,14 +83,18 @@ export class FlightTrackerEngine {
     this.emittedKeys.clear();
   }
 
-  setRoute(callsign, origin, destination) {
+  /**
+   * @param {{stops?: string[], source?: "feed"|"routes"}} [details] escalas e de onde veio a rota
+   *   ("feed": origem/destino do próprio radar; "routes": base de rotas por número de voo)
+   */
+  setRoute(callsign, origin, destination, { stops = [], source = "routes" } = {}) {
     if (!callsign) return;
     const key = callsign.trim().toUpperCase();
     // Cheio: descarta a rota mais antiga (o Map guarda a ordem de inserção)
     if (!this.routesCache.has(key) && this.routesCache.size >= ROUTES_CACHE_LIMIT) {
       this.routesCache.delete(this.routesCache.keys().next().value);
     }
-    this.routesCache.set(key, { origin, destination });
+    this.routesCache.set(key, { origin, destination, stops, source });
   }
 
   getRoute(callsign) {
@@ -116,6 +122,7 @@ export class FlightTrackerEngine {
       const sample = toSample(ac, now);
       const route = this._resolveRoute(sample.callsign, ac);
       const state = this._recordSample(sample);
+      updateFlightPlan(state, route);
 
       if (!sample.isGround) {
         this._classify(state, sample, route, settings);
@@ -132,9 +139,10 @@ export class FlightTrackerEngine {
     if (ac.origin || ac.destination) {
       const origin = ac.origin || route?.origin || UNKNOWN;
       const destination = ac.destination || route?.destination || UNKNOWN;
-      if (!route || route.origin !== origin || route.destination !== destination) {
-        route = { origin, destination };
-        this.setRoute(callsign, origin, destination);
+      if (!route || route.origin !== origin || route.destination !== destination || route.source !== "feed") {
+        const stops = route?.destination === destination ? route.stops || [] : [];
+        this.setRoute(callsign, origin, destination, { stops, source: "feed" });
+        route = this.getRoute(callsign);
       }
     }
     return route;
@@ -182,6 +190,13 @@ export class FlightTrackerEngine {
       reason = `Órbita fechada entre 30 e 87 NM de Brasília (${Math.round(Math.abs(holding.netTurnDeg))}° no mesmo sentido, desloc. ${holding.displacementNM.toFixed(1)}/${holding.pathNM.toFixed(1)} NM a ${sample.distSBBR.toFixed(1)} NM de SBBR).`;
     }
 
+    // Alternado confirmado tem prioridade e permanece enquanto o voo estiver no radar.
+    const divert = settings.enableDivert ? detectDivert(state, sample) : null;
+    if (divert) {
+      type = divert.direction === DivertDirection.FROM_SBBR ? AlertType.DIVERT_FROM : AlertType.DIVERT_TO;
+      reason = divert.reason;
+    }
+
     state.statusType = type;
     state.reason = reason;
   }
@@ -227,7 +242,17 @@ function toHistoryPoint({ ts, lat, lon, alt, isGround, gs, track, vrate, distSBB
 }
 
 function createTrackState(hex, callsign) {
-  return { hex, callsign, history: [], statusType: AlertType.NORMAL, reason: INITIAL_REASON };
+  return {
+    hex,
+    callsign,
+    history: [],
+    statusType: AlertType.NORMAL,
+    reason: INITIAL_REASON,
+    plan: null,          // plano de voo travado no primeiro destino conhecido
+    sbbrApproach: null,  // ponto mais próximo de SBBR na aproximação
+    divertConfirm: 0,    // leituras seguidas com indício de alternado
+    divert: null         // alternado confirmado
+  };
 }
 
 function routeContext(route) {
@@ -378,8 +403,8 @@ function aircraftIdentity(ac, state) {
 }
 
 function buildAlert(ac, state, route, sample) {
-  const origin = route?.origin && route.origin !== UNKNOWN ? route.origin : UNKNOWN;
-  const originalDest = route?.destination && route.destination !== UNKNOWN ? route.destination : "SBBR";
+  const origin = state.plan?.origin || (route?.origin && route.origin !== UNKNOWN ? route.origin : UNKNOWN);
+  const originalDest = state.plan?.destination || (route?.destination && route.destination !== UNKNOWN ? route.destination : "SBBR");
   const { summary, speechText } = describeAlert(state, sample);
   const { hex, callsign, airline, airlineCategory, registration, aircraftType } = aircraftIdentity(ac, state);
 
@@ -401,12 +426,27 @@ function buildAlert(ac, state, route, sample) {
     track: sample.track,
     vrate: sample.vrate,
     reason: state.reason,
+    alternateDest: state.divert?.target || null,
     summary,
     speechText
   };
 }
 
 function describeAlert(state, sample) {
+  if (state.statusType === AlertType.DIVERT_FROM) {
+    const { target, targetCity, plannedDest } = state.divert;
+    return {
+      summary: `${state.callsign} (plano ${plannedDest}) alternou de Brasília para ${target} (${targetCity})`,
+      speechText: `Alerta de alternado: ${state.callsign} desistiu de Brasília e segue para ${targetCity}`
+    };
+  }
+  if (state.statusType === AlertType.DIVERT_TO) {
+    const { plannedDest } = state.divert;
+    return {
+      summary: `${state.callsign} (plano ${plannedDest}) alternou para Brasília (SBBR)`,
+      speechText: `Alerta de alternado: ${state.callsign}, que ia para ${plannedDest}, está pousando em Brasília`
+    };
+  }
   if (state.statusType === AlertType.GO_AROUND) {
     return {
       summary: `${state.callsign} arremeteu na aproximação de SBBR (+${Math.round(sample.vrate)} fpm)`,
