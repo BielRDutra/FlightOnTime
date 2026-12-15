@@ -42,7 +42,7 @@ val syncWebAssets by tasks.registering(Copy::class) {
         include(
             "index.html",
             "styles.css",
-            "app.js",
+            "js/**",
             "manifest.json",
             "sw.js",
             "icon.svg",
