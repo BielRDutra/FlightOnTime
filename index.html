@@ -298,6 +298,9 @@
           <button class="tab-btn" data-tab="flights" role="tab" aria-selected="false">
             Voos <span class="tab-badge neutral" id="flightsBadge">0</span>
           </button>
+          <button class="tab-btn" data-tab="map" role="tab" aria-selected="false">
+            Mapa
+          </button>
           <button class="tab-btn" data-tab="atc" role="tab" aria-selected="false">
             Torre <span class="tab-badge neutral" id="atcBadge">OFF</span>
           </button>
@@ -381,7 +384,100 @@
           </div>
         </div>
 
-        <!-- Aba 3: Escuta da Torre / Fonia VHF Real em Segundo Plano -->
+        <!-- Aba 3: Seletor de Mapa & Relevo -->
+        <div id="tab-map" class="tab-content">
+          <div class="map-tab-container">
+            <div class="map-tab-header">
+              <h4>Tipo de Mapa &amp; Relevo</h4>
+              <span id="mapCurrentStyleName" class="map-active-pill">Satélite Aviônico</span>
+            </div>
+
+            <div class="map-style-grid" role="group" aria-label="Selecionar estilo do mapa e relevo">
+              <button type="button" class="map-style-card active" data-map-layer="satellite" aria-pressed="true">
+                <div class="map-style-preview preview-satellite">
+                  <span class="map-style-active-badge">ATIVO</span>
+                </div>
+                <div class="map-style-info">
+                  <strong>Satélite Aviônico</strong>
+                  <small>Imagem orbital + rótulos</small>
+                </div>
+              </button>
+
+              <button type="button" class="map-style-card" data-map-layer="relief" aria-pressed="false">
+                <div class="map-style-preview preview-relief">
+                  <span class="map-style-active-badge">ATIVO</span>
+                </div>
+                <div class="map-style-info">
+                  <strong>Relevo 3D</strong>
+                  <small>Sombreamento do terreno</small>
+                </div>
+              </button>
+
+              <button type="button" class="map-style-card" data-map-layer="topo" aria-pressed="false">
+                <div class="map-style-preview preview-topo">
+                  <span class="map-style-active-badge">ATIVO</span>
+                </div>
+                <div class="map-style-info">
+                  <strong>Relevo Curvas</strong>
+                  <small>Curvas de nível e picos</small>
+                </div>
+              </button>
+
+              <button type="button" class="map-style-card" data-map-layer="esriTopo" aria-pressed="false">
+                <div class="map-style-preview preview-esriTopo">
+                  <span class="map-style-active-badge">ATIVO</span>
+                </div>
+                <div class="map-style-info">
+                  <strong>Topográfico</strong>
+                  <small>Relevo, rios e vias</small>
+                </div>
+              </button>
+
+              <button type="button" class="map-style-card" data-map-layer="dark" aria-pressed="false">
+                <div class="map-style-preview preview-dark">
+                  <span class="map-style-active-badge">ATIVO</span>
+                </div>
+                <div class="map-style-info">
+                  <strong>ATC Escuro</strong>
+                  <small>Radar noturno alto contraste</small>
+                </div>
+              </button>
+
+              <button type="button" class="map-style-card" data-map-layer="voyager" aria-pressed="false">
+                <div class="map-style-preview preview-voyager">
+                  <span class="map-style-active-badge">ATIVO</span>
+                </div>
+                <div class="map-style-info">
+                  <strong>Ruas Claro</strong>
+                  <small>Mapa viário diurno limpo</small>
+                </div>
+              </button>
+            </div>
+
+            <div class="rule-group map-overlays-group">
+              <h4>Camadas &amp; Controles</h4>
+              <label class="toggle-row">
+                <input type="checkbox" id="mapTabToggleRings" checked />
+                <span>
+                  <strong>Anéis de Distância (30 / 87 / 180 NM)</strong>
+                  <small>Limites da TMA Brasília, zona de órbita e cones das pistas 11L/11R.</small>
+                </span>
+              </label>
+              <label class="toggle-row">
+                <input type="checkbox" id="mapTabToggleLabels" checked />
+                <span>
+                  <strong>Rótulos de Voos (Callsign + FL)</strong>
+                  <small>Identificação compacta ao lado das aeronaves no mapa radar.</small>
+                </span>
+              </label>
+              <button id="btnMapTabCenterSBBR" class="btn btn-sm btn-ghost" type="button">
+                🎯 Centralizar em SBBR
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Aba 4: Escuta da Torre / Fonia VHF Real em Segundo Plano -->
         <div id="tab-atc" class="tab-content">
           <div class="atc-container">
             <div class="vhf-tuner-display">

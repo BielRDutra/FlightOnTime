@@ -905,7 +905,7 @@ html, body {
 
 .panel-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   background: #0b1120;
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -1546,6 +1546,166 @@ html, body {
   font-size: 0.66rem;
   color: #86efac;
   margin-right: 6px;
+}
+
+/* Aba Mapa & Relevo */
+.map-tab-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.map-tab-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.map-tab-header h4 {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--cyan);
+}
+
+.map-active-pill {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(6, 182, 212, 0.14);
+  border: 1px solid rgba(34, 211, 238, 0.42);
+  color: #67e8f9;
+  white-space: nowrap;
+}
+
+.map-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.map-style-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  overflow: hidden;
+  padding: 0;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.map-style-card:hover {
+  border-color: rgba(56, 189, 248, 0.6);
+  transform: translateY(-1px);
+}
+
+.map-style-card.active {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35), 0 8px 18px rgba(6, 182, 212, 0.16);
+}
+
+.map-style-preview {
+  position: relative;
+  width: 100%;
+  height: 52px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.map-style-active-badge {
+  display: none;
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(6, 182, 212, 0.94);
+  color: #04121f;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.map-style-card.active .map-style-active-badge {
+  display: inline-block;
+}
+
+.preview-satellite {
+  background:
+    radial-gradient(circle at 28% 36%, rgba(56, 189, 248, 0.28), transparent 45%),
+    radial-gradient(circle at 75% 65%, rgba(34, 197, 94, 0.25), transparent 52%),
+    linear-gradient(135deg, #0b1c18 0%, #143326 48%, #0a1929 100%);
+}
+
+.preview-relief {
+  background:
+    radial-gradient(ellipse at 32% 45%, rgba(254, 240, 199, 0.55), transparent 48%),
+    radial-gradient(ellipse at 72% 62%, rgba(92, 64, 51, 0.65), transparent 54%),
+    linear-gradient(145deg, #8c9e7e 0%, #c6b089 48%, #6d5846 100%);
+}
+
+.preview-topo {
+  background:
+    repeating-radial-gradient(circle at 38% 58%, rgba(120, 82, 48, 0.34) 0 1px, transparent 1px 7px),
+    linear-gradient(135deg, #d7e7c5 0%, #ebd7ab 55%, #b8d39f 100%);
+}
+
+.preview-esriTopo {
+  background:
+    linear-gradient(120deg, transparent 42%, rgba(59, 130, 246, 0.45) 44%, rgba(59, 130, 246, 0.45) 47%, transparent 49%),
+    radial-gradient(circle at 74% 35%, rgba(163, 201, 134, 0.72), transparent 55%),
+    linear-gradient(135deg, #e5ead8 0%, #d2dfc3 52%, #dce5d1 100%);
+}
+
+.preview-dark {
+  background:
+    linear-gradient(rgba(56, 189, 248, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.16) 1px, transparent 1px),
+    radial-gradient(circle at 50% 50%, rgba(14, 165, 233, 0.22), transparent 62%),
+    #070d19;
+  background-size: 16px 16px, 16px 16px, 100% 100%, 100% 100%;
+}
+
+.preview-voyager {
+  background:
+    linear-gradient(25deg, transparent 46%, #f59e0b 48%, #f59e0b 51%, transparent 53%),
+    linear-gradient(-30deg, transparent 58%, rgba(148, 163, 184, 0.75) 60%, rgba(148, 163, 184, 0.75) 62%, transparent 64%),
+    linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 55%, #cbd5e1 100%);
+}
+
+.map-style-info {
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.map-style-info strong {
+  font-size: 0.76rem;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.map-style-info small {
+  font-size: 0.65rem;
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+
+.map-overlays-group .btn {
+  align-self: flex-start;
 }
 
 /* Aba Regras */
@@ -3049,14 +3209,41 @@ html, body {
   }
 
   .tab-btn {
-    padding: 6px 4px;
-    font-size: 0.72rem;
-    gap: 4px;
+    padding: 6px 2px;
+    font-size: 0.65rem;
+    gap: 3px;
+    white-space: nowrap;
+    min-width: 0;
   }
 
   .tab-badge {
-    font-size: 0.62rem;
-    padding: 1px 5px;
+    font-size: 0.56rem;
+    padding: 1px 4px;
+  }
+
+  .map-tab-container {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .map-style-grid {
+    gap: 6px;
+  }
+
+  .map-style-preview {
+    height: 40px;
+  }
+
+  .map-style-info {
+    padding: 5px 7px;
+  }
+
+  .map-style-info strong {
+    font-size: 0.7rem;
+  }
+
+  .map-style-info small {
+    font-size: 0.6rem;
   }
 
   .tab-toolbar {

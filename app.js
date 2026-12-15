@@ -1009,27 +1009,45 @@
   const MAP_LAYERS = {
     satellite: {
       label: "Mapa: Satélite Aviônico",
+      shortName: "Satélite Aviônico",
       url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       overlayUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
       overlayOptions: { maxNativeZoom: 16, maxZoom: 19, opacity: 0.85 },
       options: { maxNativeZoom: 18, maxZoom: 19 },
       themeClass: "map-theme-satellite"
     },
+    relief: {
+      label: "Mapa: Relevo 3D",
+      shortName: "Relevo 3D",
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}",
+      overlayUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+      overlayOptions: { maxNativeZoom: 16, maxZoom: 19, opacity: 0.92 },
+      options: { maxNativeZoom: 13, maxZoom: 19 }
+    },
+    topo: {
+      label: "Mapa: Relevo Curvas",
+      shortName: "Relevo Curvas",
+      url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+      options: { maxNativeZoom: 17, maxZoom: 19, subdomains: "abc" }
+    },
+    esriTopo: {
+      label: "Mapa: Topográfico",
+      shortName: "Topográfico",
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+      options: { maxNativeZoom: 18, maxZoom: 19 }
+    },
     dark: {
       label: "Mapa: ATC Escuro",
+      shortName: "ATC Escuro",
       url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
       options: { maxNativeZoom: 18, maxZoom: 19 },
       themeClass: "map-theme-dark"
     },
     voyager: {
       label: "Mapa: Ruas Claro",
+      shortName: "Ruas Claro",
       url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
       options: { maxNativeZoom: 18, maxZoom: 19 }
-    },
-    topo: {
-      label: "Mapa: Relevo",
-      url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-      options: { maxNativeZoom: 17, maxZoom: 19, subdomains: "abc" }
     }
   };
 
@@ -1083,8 +1101,9 @@
       this.map = null;
       this.baseLayer = null;
       this.overlayLayer = null;
-      this.layerOrder = ["satellite", "dark", "voyager", "topo"];
+      this.layerOrder = ["satellite", "relief", "topo", "esriTopo", "dark", "voyager"];
       this.currentLayerIdx = 0;
+      this.onLayerChange = null;
       try {
         const savedLayer = localStorage.getItem("bsb_map_layer_v2");
         const savedIdx = this.layerOrder.indexOf(savedLayer);
@@ -1109,9 +1128,25 @@
       this.init();
     }
 
+    getCurrentLayerKey() {
+      return this.layerOrder[this.currentLayerIdx] || "satellite";
+    }
+
     getCurrentLayerLabel() {
-      const key = this.layerOrder[this.currentLayerIdx] || "satellite";
+      const key = this.getCurrentLayerKey();
       return (MAP_LAYERS[key] || MAP_LAYERS.satellite).label;
+    }
+
+    getCurrentLayerShortName() {
+      const key = this.getCurrentLayerKey();
+      return (MAP_LAYERS[key] || MAP_LAYERS.satellite).shortName || "Satélite Aviônico";
+    }
+
+    selectBaseLayer(key) {
+      const idx = this.layerOrder.indexOf(key);
+      const safeIdx = idx >= 0 ? idx : 0;
+      this.currentLayerIdx = safeIdx;
+      return this.setBaseLayer(this.layerOrder[safeIdx]);
     }
 
     init() {
@@ -1176,17 +1211,23 @@
     }
 
     setBaseLayer(key) {
-      const cfg = MAP_LAYERS[key] || MAP_LAYERS.satellite;
+      const safeKey = MAP_LAYERS[key] ? key : "satellite";
+      const cfg = MAP_LAYERS[safeKey];
       if (this.mapEl) {
         this.mapEl.classList.toggle("map-theme-dark", cfg.themeClass === "map-theme-dark");
         this.mapEl.classList.toggle("map-theme-satellite", cfg.themeClass === "map-theme-satellite");
       }
       try {
-        localStorage.setItem("bsb_map_layer_v2", key);
+        localStorage.setItem("bsb_map_layer_v2", safeKey);
       } catch (_err) {
         // Ignora erro de localStorage
       }
-      if (!this.map || this.useCanvas) return cfg.label;
+      if (!this.map || this.useCanvas) {
+        if (typeof this.onLayerChange === "function") {
+          this.onLayerChange(safeKey, cfg.label);
+        }
+        return cfg.label;
+      }
       if (this.overlayLayer) {
         this.map.removeLayer(this.overlayLayer);
         this.overlayLayer = null;
@@ -1211,9 +1252,7 @@
           this._tileFallbackCount < this.layerOrder.length - 1
         ) {
           this._tileFallbackCount += 1;
-          const nextLabel = this.cycleBaseLayer();
-          const btnMapLayer = document.getElementById("btnMapLayer");
-          if (btnMapLayer) btnMapLayer.textContent = nextLabel;
+          this.cycleBaseLayer();
         }
       });
 
@@ -1227,6 +1266,9 @@
       }
       if (this.baseLayer.bringToBack) {
         this.baseLayer.bringToBack();
+      }
+      if (typeof this.onLayerChange === "function") {
+        this.onLayerChange(safeKey, cfg.label);
       }
       return cfg.label;
     }
@@ -3650,12 +3692,14 @@
         });
       }
 
-      // Controles do mapa
+      // Controles do mapa (barra sobre o mapa + aba Mapa)
+      this.radar.onLayerChange = () => this._syncMapControlsUI();
+
       const btnMapLayer = document.getElementById("btnMapLayer");
       if (btnMapLayer) {
-        btnMapLayer.textContent = this.radar.getCurrentLayerLabel();
         btnMapLayer.addEventListener("click", () => {
-          btnMapLayer.textContent = this.radar.cycleBaseLayer();
+          this.radar.cycleBaseLayer();
+          this._syncMapControlsUI();
         });
       }
       document.getElementById("btnCenterSBBR").addEventListener("click", () => {
@@ -3663,16 +3707,49 @@
       });
       const btnRings = document.getElementById("btnToggleRings");
       btnRings.addEventListener("click", () => {
-        const vis = this.radar.toggleRings();
-        btnRings.classList.toggle("active", vis);
+        this.radar.toggleRings();
+        this._syncMapControlsUI();
       });
       const btnLabels = document.getElementById("btnToggleLabels");
       if (btnLabels) {
         btnLabels.addEventListener("click", () => {
-          const vis = this.radar.toggleLabels();
-          btnLabels.classList.toggle("active", vis);
+          this.radar.toggleLabels();
+          this._syncMapControlsUI();
         });
       }
+
+      document.querySelectorAll(".map-style-card[data-map-layer]").forEach((card) => {
+        card.addEventListener("click", () => {
+          this.radar.selectBaseLayer(card.dataset.mapLayer);
+          this._syncMapControlsUI();
+        });
+      });
+
+      const mapTabRings = document.getElementById("mapTabToggleRings");
+      if (mapTabRings) {
+        mapTabRings.addEventListener("change", () => {
+          if (mapTabRings.checked !== this.radar.ringsVisible) {
+            this.radar.toggleRings();
+          }
+          this._syncMapControlsUI();
+        });
+      }
+      const mapTabLabels = document.getElementById("mapTabToggleLabels");
+      if (mapTabLabels) {
+        mapTabLabels.addEventListener("change", () => {
+          if (mapTabLabels.checked !== this.radar.labelsVisible) {
+            this.radar.toggleLabels();
+          }
+          this._syncMapControlsUI();
+        });
+      }
+      const btnMapTabCenterSBBR = document.getElementById("btnMapTabCenterSBBR");
+      if (btnMapTabCenterSBBR) {
+        btnMapTabCenterSBBR.addEventListener("click", () => {
+          this.radar.centerOn(SBBR.lat, SBBR.lon, 8);
+        });
+      }
+      this._syncMapControlsUI();
       document.getElementById("btnToggleMode").addEventListener("click", () => {
         if (this.sim.active) {
           this._runSimTick();
@@ -3863,6 +3940,39 @@
       });
     }
 
+    _syncMapControlsUI() {
+      const activeKey = this.radar.getCurrentLayerKey();
+      const btnMapLayer = document.getElementById("btnMapLayer");
+      if (btnMapLayer) {
+        btnMapLayer.textContent = this.radar.getCurrentLayerLabel();
+      }
+      const styleNameEl = document.getElementById("mapCurrentStyleName");
+      if (styleNameEl) {
+        styleNameEl.textContent = this.radar.getCurrentLayerShortName();
+      }
+      document.querySelectorAll(".map-style-card[data-map-layer]").forEach((card) => {
+        const isActive = card.dataset.mapLayer === activeKey;
+        card.classList.toggle("active", isActive);
+        card.setAttribute("aria-pressed", isActive ? "true" : "false");
+      });
+      const btnRings = document.getElementById("btnToggleRings");
+      if (btnRings) {
+        btnRings.classList.toggle("active", this.radar.ringsVisible);
+      }
+      const mapTabRings = document.getElementById("mapTabToggleRings");
+      if (mapTabRings) {
+        mapTabRings.checked = this.radar.ringsVisible;
+      }
+      const btnLabels = document.getElementById("btnToggleLabels");
+      if (btnLabels) {
+        btnLabels.classList.toggle("active", this.radar.labelsVisible);
+      }
+      const mapTabLabels = document.getElementById("mapTabToggleLabels");
+      if (mapTabLabels) {
+        mapTabLabels.checked = this.radar.labelsVisible;
+      }
+    }
+
     switchTab(tabName) {
       this.activeTab = tabName;
       document.querySelectorAll(".tab-btn").forEach((b) => {
@@ -3877,6 +3987,8 @@
         this.renderFlightsTable();
       } else if (tabName === "alerts") {
         this.renderAlerts();
+      } else if (tabName === "map") {
+        this._syncMapControlsUI();
       }
     }
 
