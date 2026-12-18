@@ -4,7 +4,12 @@
 Fonte: OurAirports (https://ourairports.com/data/, domínio público).
 
 Uso:
-    python3 tools/build_airport_catalog.py <pasta com airports.csv e runways.csv>
+    python3 tools/build_airport_catalog.py <pasta com airports.csv, runways.csv e stationinfo.json>
+
+``stationinfo.json`` é a lista de estações da aviationweather.gov:
+    https://aviationweather.gov/api/data/stationinfo?bbox=-34,-74,6,-34&format=json
+Dela sai a faixa "METAR AO VIVO": as principais bases do Brasil (aeroportos de
+grande porte + todas as capitais) que publicam METAR.
 
 Entram os aeroportos do Brasil com voos regulares (``scheduled_service = yes``).
 Para cada pista:
@@ -37,6 +42,13 @@ KT_OUT = ROOT / "android/app/src/main/java/br/com/bsbalternados/radar/config/Air
 AIRPORT_TYPES = {"large_airport": "large", "medium_airport": "medium", "small_airport": "small"}
 MIN_RUNWAY_FT = 2000
 DECLINATION_NEIGHBORS = 6
+# Aeroporto principal de cada capital: com os de grande porte, formam a faixa METAR
+CAPITAL_AIRPORTS = {
+    "AC": "SBRB", "AL": "SBMO", "AM": "SBEG", "AP": "SBMQ", "BA": "SBSV", "CE": "SBFZ", "DF": "SBBR",
+    "ES": "SBVT", "GO": "SBGO", "MA": "SBSL", "MG": "SBCF", "MS": "SBCG", "MT": "SBCY", "PA": "SBBE",
+    "PB": "SBJP", "PE": "SBRF", "PI": "SBTE", "PR": "SBCT", "RJ": "SBGL", "RN": "SBSG", "RO": "SBPV",
+    "RR": "SBBV", "RS": "SBPA", "SC": "SBFL", "SE": "SBAR", "SP": "SBGR", "TO": "SBPJ",
+}
 HEADER = "Gerado por tools/build_airport_catalog.py a partir do OurAirports (domínio público). Não editar à mão."
 
 
@@ -152,27 +164,43 @@ def build(folder: Path):
     return catalog
 
 
-def write_js(catalog):
+def load_metar_stations(folder: Path, catalog):
+    """Principais bases (grande porte + capitais) que publicam METAR, em ordem alfabética."""
+    stations = json.load(open(folder / "stationinfo.json", encoding="utf-8"))
+    reporting = {
+        st["icaoId"] for st in stations
+        if st.get("country") == "BR" and "METAR" in (st.get("siteType") or []) and st.get("icaoId")
+    }
+    main = {apt["icao"] for apt in catalog if apt["size"] == "large"} | set(CAPITAL_AIRPORTS.values())
+    return sorted(main & reporting)
+
+
+def write_js(catalog, metar_stations):
     lines = [f"/** {HEADER} */", "", "export const AIRPORT_CATALOG = Object.freeze(["]
     for apt in catalog:
         lines.append(f"  {json.dumps(apt, ensure_ascii=False)},")
     lines[-1] = lines[-1].rstrip(",")
     lines += ["]);", ""]
+    lines += ["/** Principais bases do Brasil (grande porte + capitais) que publicam METAR. */",
+              f"export const MAIN_METAR_STATIONS = Object.freeze({json.dumps(metar_stations)});", ""]
     JS_OUT.write_text("\n".join(lines), encoding="utf-8")
 
 
-def write_py(catalog):
+def write_py(catalog, metar_stations):
     rows = "\n".join(f'    "{a["icao"]}": ({a["lat"]}, {a["lon"]}, "{a["iata"]}"),' for a in catalog)
     PY_OUT.write_text(
         f'"""{HEADER}"""\n\n'
         "from typing import Mapping, Tuple\n\n"
         "# ICAO -> (latitude, longitude, IATA)\n"
-        f"AIRPORT_CATALOG: Mapping[str, Tuple[float, float, str]] = {{\n{rows}\n}}\n",
+        f"AIRPORT_CATALOG: Mapping[str, Tuple[float, float, str]] = {{\n{rows}\n}}\n\n"
+        "# Principais bases do Brasil (grande porte + capitais) que publicam METAR\n"
+        f"MAIN_METAR_STATIONS: Tuple[str, ...] = {tuple(metar_stations)!r}\n",
         encoding="utf-8",
     )
 
 
-def write_kt(catalog):
+def write_kt(catalog, metar_stations):
+    kt_stations = ", ".join(f'"{code}"' for code in metar_stations)
     rows = ",\n".join(f'        CatalogAirport("{a["icao"]}", "{a["iata"]}", {a["lat"]}, {a["lon"]})' for a in catalog)
     KT_OUT.write_text(
         "package br.com.bsbalternados.radar.config\n\n"
@@ -181,7 +209,9 @@ def write_kt(catalog):
         "object AirportCatalog {\n"
         f"    val ALL: List<CatalogAirport> = listOf(\n{rows}\n    )\n\n"
         "    private val BY_ICAO: Map<String, CatalogAirport> = ALL.associateBy { it.icao }\n\n"
-        "    fun find(icao: String?): CatalogAirport? = BY_ICAO[icao?.trim()?.uppercase()]\n"
+        "    fun find(icao: String?): CatalogAirport? = BY_ICAO[icao?.trim()?.uppercase()]\n\n"
+        "    /** Principais bases do Brasil (grande porte + capitais) que publicam METAR. */\n"
+        f"    val MAIN_METAR_STATIONS: List<String> = listOf({kt_stations})\n"
         "}\n",
         encoding="utf-8",
     )
@@ -190,15 +220,17 @@ def write_kt(catalog):
 def main(argv):
     if len(argv) != 2:
         sys.exit(__doc__)
-    catalog = build(Path(argv[1]))
-    write_js(catalog)
-    write_py(catalog)
-    write_kt(catalog)
+    folder = Path(argv[1])
+    catalog = build(folder)
+    metar_stations = load_metar_stations(folder, catalog)
+    write_js(catalog, metar_stations)
+    write_py(catalog, metar_stations)
+    write_kt(catalog, metar_stations)
     by_src = defaultdict(int)
     for apt in catalog:
         for rwy in apt["runways"]:
             by_src[rwy["src"]] += 1
-    print(f"{len(catalog)} aeroportos; pistas por origem do rumo: {dict(by_src)}")
+    print(f"{len(catalog)} aeroportos; pistas por origem do rumo: {dict(by_src)}; {len(metar_stations)} estações METAR")
 
 
 if __name__ == "__main__":

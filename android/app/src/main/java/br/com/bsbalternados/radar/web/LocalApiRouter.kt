@@ -24,7 +24,7 @@ class LocalApiRouter(
         when (uri.path) {
             "/api/health" -> json(HEALTH_JSON)
             "/api/adsb" -> json(adsb.fetchMergedJson(MonitorArea.forBase(uri.getQueryParameter("base"))))
-            "/api/metar" -> json(metar.fetchJson(Airports.parseMetarStations(uri.getQueryParameter("ids"))))
+            "/api/metar" -> json(metar.fetchJson(Airports.parseMetarStations(uri.getQueryParameter("ids"), uri.getQueryParameter("scope"))))
             // Sem banco de rotas no aparelho: o Web App consulta as rotas por conta própria
             "/api/routes" -> json(ROUTES_FALLBACK_JSON)
             "/api/atc-stream" -> atcStream(uri.getQueryParameter("station") ?: AtcStations.DEFAULT_STATION_ID)

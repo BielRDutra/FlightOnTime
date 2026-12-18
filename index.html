@@ -81,7 +81,7 @@
         </div>
         <div id="step-metar" class="loader-step pending">
           <span class="step-dot"></span>
-          <span class="step-label">Boletins METAR (<span data-base-metar>SBBR, SBGO, SBCF, SBUL, SBPJ</span>)</span>
+          <span class="step-label">Boletins METAR: <span data-base-metar>principais bases do Brasil</span></span>
           <span class="step-badge">AGUARDANDO</span>
         </div>
       </div>
@@ -186,9 +186,9 @@
 
     <!-- Barra de METAR ao Vivo -->
     <section class="metar-bar" aria-label="Boletins meteorológicos METAR">
-      <div class="metar-title">METAR AO VIVO</div>
-      <div class="metar-scroll" id="metarStrip">
-        <div class="metar-pill">Carregando boletins <span data-base-metar>SBBR, SBGO, SBCF, SBUL, SBPJ</span>...</div>
+      <div class="metar-title">METAR AO VIVO <span id="metarCount" class="metar-count">BRASIL</span></div>
+      <div class="metar-scroll" id="metarStrip" tabindex="0" aria-label="METAR da base e das principais bases do Brasil (role para o lado)">
+        <div class="metar-pill">Carregando boletins: <span data-base-metar>principais bases do Brasil</span>...</div>
       </div>
       <div class="last-update" id="lastUpdateLabel">Atualizando...</div>
     </section>

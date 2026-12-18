@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import Mapping, Optional, Tuple
 
-from backend.domain.airport_catalog import AIRPORT_CATALOG
+from backend.domain.airport_catalog import AIRPORT_CATALOG, MAIN_METAR_STATIONS
 
 DEFAULT_BASE = "SBBR"
 MONITOR_RADIUS_NM = 250
@@ -53,17 +53,28 @@ MAX_METAR_STATIONS = 8
 _ICAO_RE = re.compile(r"^[A-Z]{4}$")
 
 
-def parse_metar_stations(raw: object) -> Tuple[str, ...]:
-    """Estações pedidas (``SBGR,SBSP``): só códigos ICAO, sem repetir, no máximo 8.
+METAR_SCOPE_BRAZIL = "br"
 
+
+def parse_metar_stations(raw: object, scope: object = "") -> Tuple[str, ...]:
+    """Estações pedidas em ``ids=SBGR,SBSP`` e, com ``scope=br``, as principais bases do Brasil.
+
+    Em ``ids`` entram só códigos ICAO, sem repetir, no máximo 8 (base e vizinhos).
     Sem nenhuma estação válida, volta para as de Brasília.
     """
+    requested = _parse_ids(raw)
+    if str(scope or "").strip().lower() == METAR_SCOPE_BRAZIL:
+        return requested + tuple(code for code in MAIN_METAR_STATIONS if code not in requested)
+    return requested or METAR_AIRPORTS
+
+
+def _parse_ids(raw: object) -> Tuple[str, ...]:
     codes = []
     for part in str(raw or "").upper().split(","):
         code = part.strip()
         if _ICAO_RE.match(code) and code not in codes:
             codes.append(code)
-    return tuple(codes[:MAX_METAR_STATIONS]) or METAR_AIRPORTS
+    return tuple(codes[:MAX_METAR_STATIONS])
 
 # Mapeamento IATA -> ICAO para aeroportos que operam na região de Brasília
 IATA_TO_ICAO: Mapping[str, str] = {

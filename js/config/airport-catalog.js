@@ -130,3 +130,6 @@ export const AIRPORT_CATALOG = Object.freeze([
   {"icao": "SSUV", "iata": "UVI", "name": "José Cleto Airport", "city": "União da Vitória", "uf": "PR", "size": "small", "lat": -26.23322, "lon": -51.06675, "elevFt": 2467, "runways": [{"ends": ["17", "35"], "hdg": 152.7, "src": "estimated"}]},
   {"icao": "SNVB", "iata": "VAL", "name": "Valença Airport", "city": "Valença", "uf": "BA", "size": "small", "lat": -13.2965, "lon": -38.9924, "elevFt": 21, "runways": [{"ends": ["04", "22"], "hdg": 13.8, "src": "coords", "lat1": -13.30424, "lon1": -38.99439, "lat2": -13.28851, "lon2": -38.99041}]}
 ]);
+
+/** Principais bases do Brasil (grande porte + capitais) que publicam METAR. */
+export const MAIN_METAR_STATIONS = Object.freeze(["SBAR", "SBBE", "SBBR", "SBBV", "SBCF", "SBCG", "SBCT", "SBCY", "SBEG", "SBFI", "SBFL", "SBFZ", "SBGL", "SBGO", "SBGR", "SBJP", "SBKP", "SBMO", "SBMQ", "SBNF", "SBPA", "SBPJ", "SBPS", "SBPV", "SBRB", "SBRF", "SBRJ", "SBSG", "SBSL", "SBSP", "SBSV", "SBTE", "SBVT"]);

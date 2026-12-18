@@ -33,7 +33,7 @@ import { BasePicker } from "./ui/base-picker.js";
 import { InitialLoader } from "./ui/initial-loader.js";
 import { bindMapControls, renderMapControls } from "./ui/map-panel.js";
 import { RadarMapController } from "./ui/map/radar-map.js";
-import { renderActiveRunway, renderMetarOffline, renderMetarStrip } from "./ui/metar-panel.js";
+import { bindMetarStripScroll, renderActiveRunway, renderMetarOffline, renderMetarStrip } from "./ui/metar-panel.js";
 import { bindRulesPanel, renderRulesPanel } from "./ui/rules-panel.js";
 import { hideSelectedFlight, renderSelectedFlight } from "./ui/selected-flight-card.js";
 import { byId, onClick, queryAll, setText } from "./utils/dom.js";
@@ -173,6 +173,7 @@ export class FlightOnTimeApp {
 
     onClick("btnSim", () => (this.sim.active ? this.stopSimulation() : this.startSimulation()));
     onClick("btnChangeBase", () => this.openBasePicker({ welcome: false }));
+    bindMetarStripScroll();
     onClick("btnSettings", () => this.switchTab("rules"));
   }
 

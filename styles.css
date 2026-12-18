@@ -297,17 +297,41 @@ html, body {
   letter-spacing: 0.06em;
 }
 
+.metar-count {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--cyan-soft);
+  color: var(--text-muted);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* Barra fina visível: com as principais bases do Brasil, a faixa tem dezenas de boletins */
 .metar-scroll {
   display: flex;
   align-items: center;
   gap: 8px;
   overflow-x: auto;
   flex: 1;
-  scrollbar-width: none;
+  min-width: 0;
+  padding-bottom: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 189, 248, 0.35) transparent;
 }
 
 .metar-scroll::-webkit-scrollbar {
-  display: none;
+  height: 4px;
+}
+
+.metar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.35);
+  border-radius: 4px;
+}
+
+.metar-pill.metar-base {
+  border-width: 2px;
+  font-weight: 700;
 }
 
 .metar-pill {

@@ -75,7 +75,8 @@ class ApiController:
         req.send_json(self.adsb.list_aircraft(req.query_param("base", DEFAULT_BASE)))
 
     def list_metars(self, req: "RadarRequestHandler") -> None:
-        req.send_json(self.metar.list_metars(parse_metar_stations(req.query_param("ids", ""))))
+        stations = parse_metar_stations(req.query_param("ids", ""), req.query_param("scope", ""))
+        req.send_json(self.metar.list_metars(stations))
 
     def find_routes(self, req: "RadarRequestHandler") -> None:
         try:

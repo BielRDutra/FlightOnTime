@@ -133,3 +133,6 @@ AIRPORT_CATALOG: Mapping[str, Tuple[float, float, str]] = {
     "SSUV": (-26.23322, -51.06675, "UVI"),
     "SNVB": (-13.2965, -38.9924, "VAL"),
 }
+
+# Principais bases do Brasil (grande porte + capitais) que publicam METAR
+MAIN_METAR_STATIONS: Tuple[str, ...] = ('SBAR', 'SBBE', 'SBBR', 'SBBV', 'SBCF', 'SBCG', 'SBCT', 'SBCY', 'SBEG', 'SBFI', 'SBFL', 'SBFZ', 'SBGL', 'SBGO', 'SBGR', 'SBJP', 'SBKP', 'SBMO', 'SBMQ', 'SBNF', 'SBPA', 'SBPJ', 'SBPS', 'SBPV', 'SBRB', 'SBRF', 'SBRJ', 'SBSG', 'SBSL', 'SBSP', 'SBSV', 'SBTE', 'SBVT')

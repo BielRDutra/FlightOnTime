@@ -22,17 +22,28 @@ export function metarRawText(metar) {
   return metar.rawOb || metar.raw_text || "";
 }
 
+/**
+ * Parte do boletim que descreve o tempo: sem "METAR/SPECI", sem o código da
+ * estação e sem as observações (RMK). Assim "GR" (granizo) não casa com SBGR.
+ */
+export function weatherSection(raw) {
+  return String(raw || "")
+    .replace(/^\s*(METAR|SPECI)\s+(COR\s+)?/i, "")
+    .replace(/^\s*[A-Z]{4}\s+/i, "")
+    .replace(/\sRMK\s.*$/i, "");
+}
+
 /** Cor do METAR na faixa superior: tempestade, IFR (teto/visibilidade baixos) ou VFR. */
 export function classifyWeather(metar) {
   const raw = metarRawText(metar);
-  if (/TS|CB|SQ|\+RA|FC|GR/i.test(raw)) return WeatherClass.STORM;
+  if (/TS|CB|SQ|\+RA|FC|GR/i.test(weatherSection(raw))) return WeatherClass.STORM;
   const lowVisibility = (metar.visib != null && Number(metar.visib) < 3) || /BKN00|OVC00|OVC01/i.test(raw);
   return lowVisibility ? WeatherClass.IFR : WeatherClass.VFR;
 }
 
 /** Risco meteorológico de alternância na base. */
 export function assessMeteoRisk(baseMetar) {
-  const raw = baseMetar.rawOb || "";
+  const raw = weatherSection(baseMetar.rawOb || "");
   if (/TS|CB|SQ|\+RA/i.test(raw)) return MeteoRisk.HIGH;
   const lowVisibility = baseMetar.visib != null && Number(baseMetar.visib) < 5;
   if (lowVisibility || Number(baseMetar.wgst || 0) >= 22) return MeteoRisk.MEDIUM;

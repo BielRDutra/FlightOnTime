@@ -139,4 +139,7 @@ object AirportCatalog {
     private val BY_ICAO: Map<String, CatalogAirport> = ALL.associateBy { it.icao }
 
     fun find(icao: String?): CatalogAirport? = BY_ICAO[icao?.trim()?.uppercase()]
+
+    /** Principais bases do Brasil (grande porte + capitais) que publicam METAR. */
+    val MAIN_METAR_STATIONS: List<String> = listOf("SBAR", "SBBE", "SBBR", "SBBV", "SBCF", "SBCG", "SBCT", "SBCY", "SBEG", "SBFI", "SBFL", "SBFZ", "SBGL", "SBGO", "SBGR", "SBJP", "SBKP", "SBMO", "SBMQ", "SBNF", "SBPA", "SBPJ", "SBPS", "SBPV", "SBRB", "SBRF", "SBRJ", "SBSG", "SBSL", "SBSP", "SBSV", "SBTE", "SBVT")
 }

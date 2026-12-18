@@ -51,10 +51,19 @@ object Airports {
     private const val MAX_METAR_STATIONS = 8
     private val ICAO_RE = Regex("^[A-Z]{4}$")
 
-    /** Estações pedidas ("SBGR,SBSP"): só códigos ICAO, sem repetir, no máximo 8. */
-    fun parseMetarStations(raw: String?): List<String> {
-        val codes = raw.orEmpty().uppercase().split(",").map { it.trim() }.filter { ICAO_RE.matches(it) }.distinct()
-        return codes.take(MAX_METAR_STATIONS).ifEmpty { METAR_STATIONS }
+    private const val SCOPE_BRAZIL = "br"
+
+    /**
+     * Estações pedidas em `ids=SBGR,SBSP` (só códigos ICAO, sem repetir, no máximo 8)
+     * e, com `scope=br`, as principais bases do Brasil.
+     */
+    fun parseMetarStations(raw: String?, scope: String? = null): List<String> {
+        val requested = raw.orEmpty().uppercase().split(",").map { it.trim() }
+            .filter { ICAO_RE.matches(it) }.distinct().take(MAX_METAR_STATIONS)
+        if (scope?.trim()?.lowercase() == SCOPE_BRAZIL) {
+            return (requested + AirportCatalog.MAIN_METAR_STATIONS).distinct()
+        }
+        return requested.ifEmpty { METAR_STATIONS }
     }
 
     private val IATA_TO_ICAO: Map<String, String> = mapOf(
