@@ -1,4 +1,4 @@
-const CACHE_NAME = "bsb-alternados-v21";
+const CACHE_NAME = "bsb-alternados-v22";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -9,9 +9,11 @@ const STATIC_ASSETS = [
   // Módulos do app (js/)
   "/js/app.js",
   "/js/config/airlines.js",
+  "/js/config/airport-catalog.js",
   "/js/config/airports.js",
   "/js/config/alerts.js",
   "/js/config/atc-channels.js",
+  "/js/config/base-airport.js",
   "/js/config/map-layers.js",
   "/js/data/adsb-repository.js",
   "/js/data/http.js",
@@ -21,6 +23,7 @@ const STATIC_ASSETS = [
   "/js/data/route-repository.js",
   "/js/data/server-status-repository.js",
   "/js/domain/flight-tracker.js",
+  "/js/domain/runway-geometry.js",
   "/js/domain/divert-detector.js",
   "/js/domain/settings.js",
   "/js/domain/simulation.js",
@@ -30,6 +33,8 @@ const STATIC_ASSETS = [
   "/js/services/screen-wake-lock.js",
   "/js/ui/alerts-panel.js",
   "/js/ui/apk-modal.js",
+  "/js/ui/base-labels.js",
+  "/js/ui/base-picker.js",
   "/js/ui/atc/atc-radio-controller.js",
   "/js/ui/atc/radio-log.js",
   "/js/ui/atc/ring-buffer.js",

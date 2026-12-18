@@ -4,6 +4,7 @@
 
 import { AIRLINE_FILTER_META, ALL_AIRLINE_CATEGORIES, ALL_FILTER, countByAirlineCategory } from "../config/airlines.js";
 import { ALERT_META } from "../config/alerts.js";
+import { BASE } from "../config/base-airport.js";
 import { byId, queryAll, setHidden, setText } from "../utils/dom.js";
 import { escapeHtml, formatAlt, formatTime, formatVerticalRate } from "../utils/format.js";
 
@@ -37,11 +38,11 @@ export function renderAlertsList({ allAlerts, visibleAlerts, onSelect, onShowAll
 function summaryText(total, visible) {
   if (visible > 0) {
     return total === visible
-      ? `${visible} evento(s) detectado(s) na TMA Brasília`
+      ? `${visible} evento(s) detectado(s) na TMA ${BASE.city}`
       : `${visible} de ${total} evento(s) (filtrado por Cia)`;
   }
   if (total > 0) return `0 exibido(s) (${total} oculto(s) pelo filtro)`;
-  return "Monitorando órbitas, arremetidas e alternados em SBBR...";
+  return `Monitorando órbitas, arremetidas e alternados em ${BASE.icao}...`;
 }
 
 function alertCard(alert, onSelect) {
@@ -58,7 +59,7 @@ function alertCard(alert, onSelect) {
           </div>
           <div class="alert-route-box">${routeHtml(alert)}</div>
           <div class="alert-metrics">
-            <span>Dist BSB: ${alert.distSBBR.toFixed(1)} NM</span>
+            <span>Dist ${BASE.icao}: ${alert.distBase.toFixed(1)} NM</span>
             <span>Alt: ${formatAlt(alert.alt)}</span>
             <span>V/S: ${formatVerticalRate(alert.vrate)}</span>
           </div>
@@ -92,7 +93,7 @@ const NO_ALERTS_HTML = `
             <div class="empty-state">
               <div class="empty-icon">📡</div>
               <h4>Nenhuma órbita ou arremetida detectada no momento</h4>
-              <p>O radar está analisando trajetórias e cabeceiras na TMA Brasília. Você também pode clicar em <strong>Simular Alertas</strong> para testar os alertas agora.</p>
+              <p>O radar está analisando trajetórias e cabeceiras na TMA ${BASE.city}. Você também pode clicar em <strong>Simular Alertas</strong> para testar os alertas agora.</p>
             </div>
           `;
 

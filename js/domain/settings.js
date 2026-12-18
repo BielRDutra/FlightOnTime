@@ -7,6 +7,7 @@
  */
 
 import { normalizeAirlineCategories } from "../config/airlines.js";
+import { BRAZIL_AIRPORT_CODES, DEFAULT_BASE_ICAO } from "../config/airports.js";
 import { DEFAULT_MAP_LAYER, MAP_LAYERS } from "../config/map-layers.js";
 
 const bool = (defaultValue) => ({
@@ -39,6 +40,18 @@ const oneOf = (defaultValue, allowed) => ({
   sanitize: (value) => (typeof value === "string" && allowed.includes(value) ? value : undefined)
 });
 
+/** Aeroportos favoritos: só códigos do catálogo, sem repetir, e Brasília sempre primeiro. */
+const favoriteAirports = () => ({
+  get defaultValue() {
+    return [DEFAULT_BASE_ICAO];
+  },
+  sanitize(value) {
+    if (!Array.isArray(value)) return undefined;
+    const codes = value.filter((code) => typeof code === "string" && BRAZIL_AIRPORT_CODES.includes(code));
+    return [...new Set([DEFAULT_BASE_ICAO, ...codes])];
+  }
+});
+
 /** Esquema das configurações. Os limites dos sliders seguem os do HTML (aba Regras). */
 export const SETTINGS_SCHEMA = Object.freeze({
   enableGoAround: bool(true),
@@ -52,7 +65,9 @@ export const SETTINGS_SCHEMA = Object.freeze({
   holdingAngle: range(300, 220, 350, 10),
   pollIntervalSec: range(8, 5, 30),
   alertAirlines: airlineList(),
-  mapLayer: oneOf(DEFAULT_MAP_LAYER, Object.keys(MAP_LAYERS))
+  mapLayer: oneOf(DEFAULT_MAP_LAYER, Object.keys(MAP_LAYERS)),
+  baseAirport: oneOf(DEFAULT_BASE_ICAO, BRAZIL_AIRPORT_CODES),
+  favoriteAirports: favoriteAirports()
 });
 
 export const SETTING_KEYS = Object.freeze(Object.keys(SETTINGS_SCHEMA));

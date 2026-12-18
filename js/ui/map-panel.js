@@ -22,8 +22,8 @@ export function bindMapControls({ onCycleLayer, onSelectLayer, onToggleRings, on
   onClick("btnMapLayer", onCycleLayer);
   onClick("btnToggleRings", onToggleRings);
   onClick("btnToggleLabels", onToggleLabels);
-  onClick("btnCenterSBBR", onCenter);
-  onClick("btnMapTabCenterSBBR", onCenter);
+  onClick("btnCenterBase", onCenter);
+  onClick("btnMapTabCenterBase", onCenter);
 
   queryAll(STYLE_CARD_SELECTOR).forEach((card) => {
     card.addEventListener("click", () => onSelectLayer(card.dataset.mapLayer));

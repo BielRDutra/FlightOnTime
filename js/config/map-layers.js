@@ -59,8 +59,8 @@ export function resolveMapLayer(key) {
   return MAP_LAYERS[key] ? key : DEFAULT_MAP_LAYER;
 }
 
-/** Anéis de alcance ao redor de SBBR (NM). */
-export const RANGE_RINGS_NM = Object.freeze({ TMA: 30, SBGO: 87, SBUL: 180 });
+/** Anéis de alcance ao redor da base (NM): TMA, limite da faixa de órbitas e alcance externo. */
+export const RANGE_RINGS_NM = Object.freeze({ TMA: 30, HOLDING: 87, OUTER: 180 });
 export const APPROACH_CONE_LENGTH_NM = 10;
 export const APPROACH_CONE_HALF_ANGLE_DEG = 7;
 /** Eixo estendido das pistas desenhado no mapa (NM). */

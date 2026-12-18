@@ -3,6 +3,7 @@
  */
 
 import { ALERT_META, AlertType } from "../config/alerts.js";
+import { BASE } from "../config/base-airport.js";
 import { clamp } from "../utils/format.js";
 import { callBridge, isAndroidApp } from "../utils/native-bridge.js";
 
@@ -130,10 +131,10 @@ export class AlertDispatcher {
   testAlert() {
     this.unlockAudio();
     this.playTone(AlertType.GO_AROUND);
-    this.speak("Teste de alerta sonoro ativado. Radar Brasília monitorando órbitas, arremetidas e alternados.");
+    this.speak(`Teste de alerta sonoro ativado. Radar ${BASE.city} monitorando órbitas, arremetidas e alternados.`);
     this.sendNotification(
       "Flight on time — Teste OK",
-      "Alertas sonoros e notificações operacionais em Brasília (SBBR).",
+      `Alertas sonoros e notificações operacionais em ${BASE.city} (${BASE.icao}).`,
       "bsb-test"
     );
   }

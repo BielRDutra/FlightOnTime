@@ -2,7 +2,7 @@
  * Radar em Canvas HTML5: substitui o mapa quando o Leaflet não está disponível (offline).
  */
 
-import { MONITORED_AIRPORTS, SBBR } from "../../config/airports.js";
+import { BASE, MONITORED_AIRPORTS } from "../../config/base-airport.js";
 import { getAlertMeta, isAlertStatus } from "../../config/alerts.js";
 import { RANGE_RINGS_NM } from "../../config/map-layers.js";
 import { bearingDeg, DEG2RAD, NM_PER_DEGREE_LAT, projectPoint } from "../../utils/geo.js";
@@ -15,8 +15,8 @@ const DEFAULT_SIZE = Object.freeze({ width: 800, height: 540 });
 
 const RINGS = [
   { nm: RANGE_RINGS_NM.TMA, label: "30 NM TMA", color: "rgba(6, 182, 212, 0.45)" },
-  { nm: RANGE_RINGS_NM.SBGO, label: "87 NM SBGO", color: "rgba(56, 189, 248, 0.28)" },
-  { nm: RANGE_RINGS_NM.SBUL, label: "180 NM SBUL", color: "rgba(148, 163, 184, 0.2)" }
+  { nm: RANGE_RINGS_NM.HOLDING, label: "87 NM ÓRBITA", color: "rgba(56, 189, 248, 0.28)" },
+  { nm: RANGE_RINGS_NM.OUTER, label: "180 NM", color: "rgba(148, 163, 184, 0.2)" }
 ];
 
 export class CanvasRadar {
@@ -59,11 +59,11 @@ export class CanvasRadar {
     if (closest) this.onFlightClick(closest);
   }
 
-  /** Projeção plana centrada em SBBR. */
+  /** Projeção plana centrada na base. */
   _project(lat, lon, width, height) {
     const pxPerNM = Math.min(width, height) / (VIEW_RADIUS_NM * VIEW_MARGIN);
-    const dLatNM = (lat - SBBR.lat) * NM_PER_DEGREE_LAT;
-    const dLonNM = (lon - SBBR.lon) * NM_PER_DEGREE_LAT * Math.cos(SBBR.lat * DEG2RAD);
+    const dLatNM = (lat - BASE.lat) * NM_PER_DEGREE_LAT;
+    const dLonNM = (lon - BASE.lon) * NM_PER_DEGREE_LAT * Math.cos(BASE.lat * DEG2RAD);
     return { x: width / 2 + dLonNM * pxPerNM, y: height / 2 - dLatNM * pxPerNM, scale: pxPerNM };
   }
 
@@ -82,7 +82,7 @@ export class CanvasRadar {
     const project = (lat, lon) => this._project(lat, lon, width, height);
 
     drawBackground(ctx, width, height);
-    if (this.ringsVisible) drawRings(ctx, project(SBBR.lat, SBBR.lon));
+    if (this.ringsVisible) drawRings(ctx, project(BASE.lat, BASE.lon));
     drawRunways(ctx, project);
     drawAirports(ctx, project);
     this.flights.forEach((flight) => drawFlight(ctx, flight, project));
@@ -116,7 +116,7 @@ function drawRings(ctx, center) {
 
 /** Pistas e cone de aproximação da cabeceira 11 (10 NM). */
 function drawRunways(ctx, project) {
-  SBBR.runways.forEach((rwy) => {
+  BASE.runways.filter((rwy) => rwy.lat1 != null).forEach((rwy) => {
     const p1 = project(rwy.lat1, rwy.lon1);
     const p2 = project(rwy.lat2, rwy.lon2);
     ctx.strokeStyle = "#38bdf8";
@@ -142,7 +142,7 @@ function drawRunways(ctx, project) {
 function drawAirports(ctx, project) {
   MONITORED_AIRPORTS.forEach((apt) => {
     const pt = project(apt.lat, apt.lon);
-    ctx.fillStyle = apt.icao === SBBR.icao ? "#06b6d4" : "#94a3b8";
+    ctx.fillStyle = apt.icao === BASE.icao ? "#06b6d4" : "#94a3b8";
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
     ctx.fill();

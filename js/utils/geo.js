@@ -2,20 +2,11 @@
  * Funções geodésicas (distâncias em milhas náuticas, rumos em graus).
  */
 
-import { SBBR, SBBR_RUNWAY_HEADING_11, SBBR_RUNWAY_HEADING_29 } from "../config/airports.js";
-
 export const DEG2RAD = Math.PI / 180;
 export const RAD2DEG = 180 / Math.PI;
 export const EARTH_RADIUS_NM = 3440.065;
 export const METERS_PER_NM = 1852;
 export const NM_PER_DEGREE_LAT = 60;
-
-/** Diferença máxima de proa para considerar a aeronave alinhada às pistas. */
-const RUNWAY_TRACK_TOLERANCE_DEG = 32;
-/** Diferença máxima de marcação para considerar a aeronave no eixo da pista. */
-const RUNWAY_AXIS_TOLERANCE_DEG = 25;
-/** Abaixo desta distância, qualquer posição conta como "sobre a pista". */
-const RUNWAY_PROXIMITY_NM = 2.5;
 
 export function haversineNM(lat1, lon1, lat2, lon2) {
   const dLat = (lat2 - lat1) * DEG2RAD;
@@ -63,22 +54,4 @@ export function projectPoint(lat, lon, brgDeg, distNM) {
     Math.cos(angDist) - Math.sin(lat1) * Math.sin(lat2)
   );
   return [lat2 * RAD2DEG, lon2 * RAD2DEG];
-}
-
-function isNearAnyRunwayHeading(angle, toleranceDeg) {
-  return angleDiff(angle, SBBR_RUNWAY_HEADING_11) <= toleranceDeg ||
-    angleDiff(angle, SBBR_RUNWAY_HEADING_29) <= toleranceDeg;
-}
-
-export function isAlignedWithSBBRRunways(track) {
-  if (track == null) return false;
-  return isNearAnyRunwayHeading(track, RUNWAY_TRACK_TOLERANCE_DEG);
-}
-
-export function isOnSBBRRunwayAxis(lat, lon, distNM) {
-  if (distNM <= RUNWAY_PROXIMITY_NM) return true;
-  const bearingToAirport = bearingDeg(lat, lon, SBBR.lat, SBBR.lon);
-  const bearingFromAirport = bearingDeg(SBBR.lat, SBBR.lon, lat, lon);
-  return isNearAnyRunwayHeading(bearingToAirport, RUNWAY_AXIS_TOLERANCE_DEG) ||
-    isNearAnyRunwayHeading(bearingFromAirport, RUNWAY_AXIS_TOLERANCE_DEG);
 }

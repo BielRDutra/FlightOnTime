@@ -2,6 +2,8 @@ package br.com.bsbalternados.radar.web
 
 import android.net.Uri
 import android.webkit.WebResourceResponse
+import br.com.bsbalternados.radar.config.Airports
+import br.com.bsbalternados.radar.config.MonitorArea
 import br.com.bsbalternados.radar.data.adsb.AdsbRepository
 import br.com.bsbalternados.radar.data.atc.AtcStations
 import br.com.bsbalternados.radar.data.atc.AtcStreamRepository
@@ -21,8 +23,8 @@ class LocalApiRouter(
     fun handle(uri: Uri): WebResourceResponse =
         when (uri.path) {
             "/api/health" -> json(HEALTH_JSON)
-            "/api/adsb" -> json(adsb.fetchMergedJson())
-            "/api/metar" -> json(metar.fetchJson())
+            "/api/adsb" -> json(adsb.fetchMergedJson(MonitorArea.forBase(uri.getQueryParameter("base"))))
+            "/api/metar" -> json(metar.fetchJson(Airports.parseMetarStations(uri.getQueryParameter("ids"))))
             // Sem banco de rotas no aparelho: o Web App consulta as rotas por conta própria
             "/api/routes" -> json(ROUTES_FALLBACK_JSON)
             "/api/atc-stream" -> atcStream(uri.getQueryParameter("station") ?: AtcStations.DEFAULT_STATION_ID)

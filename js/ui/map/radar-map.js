@@ -3,7 +3,7 @@
  */
 
 /* global L */
-import { SBBR } from "../../config/airports.js";
+import { BASE } from "../../config/base-airport.js";
 import { MAP_LAYER_ORDER, MAP_LAYERS, resolveMapLayer } from "../../config/map-layers.js";
 import { byId } from "../../utils/dom.js";
 import { CanvasRadar } from "./canvas-radar.js";
@@ -129,7 +129,7 @@ export class RadarMapController {
     return this.labelsVisible;
   }
 
-  centerOn(lat = SBBR.lat, lon = SBBR.lon, zoom = DEFAULT_ZOOM) {
+  centerOn(lat = BASE.lat, lon = BASE.lon, zoom = DEFAULT_ZOOM) {
     if (this.leaflet) this.leaflet.centerOn(lat, lon, zoom);
     else this._render();
   }

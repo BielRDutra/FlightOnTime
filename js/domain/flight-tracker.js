@@ -1,15 +1,16 @@
 /**
  * Motor heurístico: acompanha o histórico de cada aeronave e detecta
  * arremetidas (go-around), órbitas de espera (holding) e alternados
- * (mudança de rota confirmada em relação ao plano de voo) em SBBR.
+ * (mudança de rota confirmada em relação ao plano de voo) no aeroporto base.
  */
 
 import { getAirlineCategory, getAirlineName } from "../config/airlines.js";
-import { REGIONAL_AIRPORTS, SBBR } from "../config/airports.js";
+import { aboveBase, BASE, HOLDING_NEIGHBORS } from "../config/base-airport.js";
 import { AlertType, getAlertMeta, isAlertStatus } from "../config/alerts.js";
 import { GROUND, UNKNOWN } from "../utils/format.js";
 import { DivertDirection, detectDivert, updateFlightPlan } from "./divert-detector.js";
-import { haversineNM, isAlignedWithSBBRRunways, isOnSBBRRunwayAxis, signedAngleDiff } from "../utils/geo.js";
+import { isAlignedWithBaseRunways, isOnBaseRunwayAxis } from "./runway-geometry.js";
+import { haversineNM, signedAngleDiff } from "../utils/geo.js";
 
 const HISTORY_LIMIT = 35;
 const MAX_ACTIVE_ALERTS = 60;
@@ -18,12 +19,12 @@ const ROUTES_CACHE_LIMIT = 600;
 const PRUNE_INTERVAL_MS = 60 * 1000;
 const STALE_TRACK_MS = 15 * 60 * 1000;
 
-/** Parâmetros da regra de arremetida. */
+/** Parâmetros da regra de arremetida (altitudes calibradas em Brasília: ver ``aboveBase``). */
 const GO_AROUND = Object.freeze({
   maxCurrentDistNM: 8,
   maxLowPointDistNM: 6.5,
   runwayStartDistNM: 2.5,
-  runwayStartMaxAltFt: 4300,
+  runwayStartMaxAltFt: aboveBase(4300),
   takeoffDistTolNM: 0.15,
   minHistory: 3,
   descentRateFpm: -300,
@@ -47,15 +48,16 @@ const HOLDING = Object.freeze({
   minTurnDeg: 300,
   minBandNM: 30,
   maxBandNM: 87,
-  minAltFt: 6500,
-  maxAltFt: 21000,
+  minAltFt: aboveBase(6500),
+  maxAltFt: aboveBase(21000),
   minPathNM: 5.5,
   maxClosedLoopRatio: 0.52,
   minPathForRatioNM: 0.1,
-  sbgoExclusionNM: 20,
-  sbgoDepartureNM: 25,
-  sbgoDepartureClimbFpm: 600,
-  sbgoArrivalNM: 28
+  // Tráfego normal de aeroportos vizinhos (ex.: Goiânia para Brasília)
+  neighborExclusionNM: 20,
+  neighborDepartureNM: 25,
+  neighborDepartureClimbFpm: 600,
+  neighborArrivalNM: 28
 });
 
 const NORMAL_REASON = "Operação regular na área de cobertura.";
@@ -180,20 +182,20 @@ export class FlightTrackerEngine {
     const goAround = settings.enableGoAround ? detectGoAround(state, sample, ctx, settings) : null;
     if (goAround) {
       type = AlertType.GO_AROUND;
-      reason = `Arremetida detectada a ${sample.distSBBR.toFixed(1)} NM de SBBR (alt mín ${Math.round(goAround.minAlt)} ft -> subindo a +${Math.round(sample.vrate)} fpm e ${Math.round(sample.gs)} kt alinhado à pista).`;
+      reason = `Arremetida detectada a ${sample.distBase.toFixed(1)} NM de ${BASE.icao} (alt mín ${Math.round(goAround.minAlt)} ft -> subindo a +${Math.round(sample.vrate)} fpm e ${Math.round(sample.gs)} kt alinhado à pista).`;
     }
 
     // A órbita, quando presente, tem prioridade sobre a arremetida na mesma leitura.
     const holding = settings.enableHolding ? detectHolding(state, sample, ctx, settings) : null;
     if (holding) {
       type = AlertType.HOLDING;
-      reason = `Órbita fechada entre 30 e 87 NM de Brasília (${Math.round(Math.abs(holding.netTurnDeg))}° no mesmo sentido, desloc. ${holding.displacementNM.toFixed(1)}/${holding.pathNM.toFixed(1)} NM a ${sample.distSBBR.toFixed(1)} NM de SBBR).`;
+      reason = `Órbita fechada entre ${HOLDING.minBandNM} e ${HOLDING.maxBandNM} NM de ${BASE.city} (${Math.round(Math.abs(holding.netTurnDeg))}° no mesmo sentido, desloc. ${holding.displacementNM.toFixed(1)}/${holding.pathNM.toFixed(1)} NM a ${sample.distBase.toFixed(1)} NM de ${BASE.icao}).`;
     }
 
     // Alternado confirmado tem prioridade e permanece enquanto o voo estiver no radar.
     const divert = settings.enableDivert ? detectDivert(state, sample) : null;
     if (divert) {
-      type = divert.direction === DivertDirection.FROM_SBBR ? AlertType.DIVERT_FROM : AlertType.DIVERT_TO;
+      type = divert.direction === DivertDirection.FROM_BASE ? AlertType.DIVERT_FROM : AlertType.DIVERT_TO;
       reason = divert.reason;
     }
 
@@ -226,19 +228,18 @@ function toSample(ac, ts) {
     ts,
     lat: ac.lat,
     lon: ac.lon,
-    alt: isGround ? SBBR.elevFt : Number(ac.alt_baro ?? ac.alt_geom ?? ac.alt ?? 0),
+    alt: isGround ? BASE.elevFt : Number(ac.alt_baro ?? ac.alt_geom ?? ac.alt ?? 0),
     isGround,
     gs: Number(ac.gs ?? 0),
     track: ac.track != null ? Number(ac.track) : null,
     vrate: Number(ac.baro_rate ?? 0),
-    distSBBR: haversineNM(ac.lat, ac.lon, SBBR.lat, SBBR.lon),
-    distSBGO: haversineNM(ac.lat, ac.lon, REGIONAL_AIRPORTS.SBGO.lat, REGIONAL_AIRPORTS.SBGO.lon)
+    distBase: haversineNM(ac.lat, ac.lon, BASE.lat, BASE.lon)
   };
 }
 
 /** Ponto do histórico (o que a trilha no mapa e as regras usam). */
-function toHistoryPoint({ ts, lat, lon, alt, isGround, gs, track, vrate, distSBBR, distSBGO }) {
-  return { ts, lat, lon, alt, isGround, gs, track, vrate, distSBBR, distSBGO };
+function toHistoryPoint({ ts, lat, lon, alt, isGround, gs, track, vrate, distBase }) {
+  return { ts, lat, lon, alt, isGround, gs, track, vrate, distBase };
 }
 
 function createTrackState(hex, callsign) {
@@ -249,7 +250,7 @@ function createTrackState(hex, callsign) {
     statusType: AlertType.NORMAL,
     reason: INITIAL_REASON,
     plan: null,          // plano de voo travado no primeiro destino conhecido
-    sbbrApproach: null,  // ponto mais próximo de SBBR na aproximação
+    baseApproach: null,  // ponto mais próximo da base na aproximação
     divertConfirm: 0,    // leituras seguidas com indício de alternado
     divert: null         // alternado confirmado
   };
@@ -257,9 +258,9 @@ function createTrackState(hex, callsign) {
 
 function routeContext(route) {
   return {
-    originIsSBBR: Boolean(route && route.origin === "SBBR"),
-    originIsSBGO: Boolean(route && route.origin === "SBGO"),
-    destIsSBGO: Boolean(route && route.destination === "SBGO")
+    originIsBase: Boolean(route && route.origin === BASE.icao),
+    origin: route?.origin || null,
+    destination: route?.destination || null
   };
 }
 
@@ -268,10 +269,10 @@ function routeContext(route) {
 // ---------------------------------------------------------------------------
 function detectGoAround(state, sample, ctx, settings) {
   const hist = state.history;
-  if (ctx.originIsSBBR || hist.some((p) => p.isGround) || startedOnRunway(hist)) return null;
-  if (sample.distSBBR > GO_AROUND.maxCurrentDistNM) return null;
-  if (!isAlignedWithSBBRRunways(sample.track)) return null;
-  if (!isOnSBBRRunwayAxis(sample.lat, sample.lon, sample.distSBBR)) return null;
+  if (ctx.originIsBase || hist.some((p) => p.isGround) || startedOnRunway(hist)) return null;
+  if (sample.distBase > GO_AROUND.maxCurrentDistNM) return null;
+  if (!isAlignedWithBaseRunways(sample.track)) return null;
+  if (!isOnBaseRunwayAxis(sample.lat, sample.lon, sample.distBase)) return null;
   if (hist.length < GO_AROUND.minHistory) return null;
 
   const lowIdx = findLowestPointOnAxis(hist);
@@ -288,12 +289,12 @@ function detectGoAround(state, sample, ctx, settings) {
   return matched ? { minAlt: lowPoint.alt } : null;
 }
 
-/** Decolagem: começou sobre a pista, baixo, e só se afastou de SBBR. */
+/** Decolagem: começou sobre a pista, baixo, e só se afastou da base. */
 function startedOnRunway(hist) {
   const first = hist[0];
-  return first.distSBBR <= GO_AROUND.runwayStartDistNM &&
+  return first.distBase <= GO_AROUND.runwayStartDistNM &&
     first.alt <= GO_AROUND.runwayStartMaxAltFt &&
-    hist.every((p, idx) => idx === 0 || p.distSBBR >= hist[idx - 1].distSBBR - GO_AROUND.takeoffDistTolNM);
+    hist.every((p, idx) => idx === 0 || p.distBase >= hist[idx - 1].distBase - GO_AROUND.takeoffDistTolNM);
 }
 
 function findLowestPointOnAxis(hist) {
@@ -301,8 +302,8 @@ function findLowestPointOnAxis(hist) {
   for (let i = 0; i < hist.length; i++) {
     const p = hist[i];
     const candidate = !p.isGround &&
-      p.distSBBR <= GO_AROUND.maxLowPointDistNM &&
-      isOnSBBRRunwayAxis(p.lat, p.lon, p.distSBBR);
+      p.distBase <= GO_AROUND.maxLowPointDistNM &&
+      isOnBaseRunwayAxis(p.lat, p.lon, p.distBase);
     if (candidate && (lowIdx < 0 || p.alt < hist[lowIdx].alt)) lowIdx = i;
   }
   return lowIdx;
@@ -313,18 +314,18 @@ function countAlignedDescents(approach) {
   for (let i = 0; i < approach.length; i++) {
     const p = approach[i];
     const altDropping = i > 0 && p.alt < approach[i - 1].alt - GO_AROUND.altDropFt;
-    if (isAlignedWithSBBRRunways(p.track) && (p.vrate <= GO_AROUND.descentRateFpm || altDropping)) count += 1;
+    if (isAlignedWithBaseRunways(p.track) && (p.vrate <= GO_AROUND.descentRateFpm || altDropping)) count += 1;
   }
   return count;
 }
 
 function approachedFromOutside(approach, lowPoint) {
-  return approach.some((p) => !p.isGround && p.distSBBR >= GO_AROUND.outsideDistNM) &&
-    approach[0].distSBBR >= lowPoint.distSBBR + GO_AROUND.approachMarginNM;
+  return approach.some((p) => !p.isGround && p.distBase >= GO_AROUND.outsideDistNM) &&
+    approach[0].distBase >= lowPoint.distBase + GO_AROUND.approachMarginNM;
 }
 
 function isLowAndSlowApproach(lowPoint, settings) {
-  return lowPoint.alt <= settings.goAroundAlt &&
+  return lowPoint.alt <= aboveBase(settings.goAroundAlt) &&
     lowPoint.gs >= GO_AROUND.minApproachGs &&
     lowPoint.gs <= GO_AROUND.maxApproachGs;
 }
@@ -338,7 +339,7 @@ function climbedAndAccelerated(sample, lowPoint) {
 }
 
 // ---------------------------------------------------------------------------
-// REGRA 2: Órbita de espera em circuito fechado na TMA SBBR.
+// REGRA 2: Órbita de espera em circuito fechado na TMA da base.
 // Soma de curvas com sinal (curvas em S se cancelam) + razão deslocamento/caminho
 // evitam confundir curvas de STAR com espera.
 // ---------------------------------------------------------------------------
@@ -350,10 +351,10 @@ function detectHolding(state, sample, ctx, settings) {
   const requiredTurnDeg = Math.max(settings.holdingAngle, HOLDING.minTurnDeg);
 
   const matched =
-    !ctx.originIsSBBR &&
-    !isSBGOTraffic(sample, ctx) &&
+    !ctx.originIsBase &&
+    !isNeighborTraffic(sample, ctx) &&
     window.length >= HOLDING.minWindow &&
-    sample.distSBBR >= HOLDING.minBandNM && sample.distSBBR <= HOLDING.maxBandNM &&
+    sample.distBase >= HOLDING.minBandNM && sample.distBase <= HOLDING.maxBandNM &&
     sample.alt >= HOLDING.minAltFt && sample.alt <= HOLDING.maxAltFt &&
     Math.abs(netTurnDeg) >= requiredTurnDeg &&
     pathNM >= HOLDING.minPathNM &&
@@ -374,11 +375,14 @@ function measureTurnAndPath(points) {
   return { netTurnDeg, pathNM };
 }
 
-/** Tráfego de chegada/saída de Goiânia faz curvas parecidas com espera. */
-function isSBGOTraffic(sample, ctx) {
-  return sample.distSBGO <= HOLDING.sbgoExclusionNM ||
-    (ctx.originIsSBGO && (sample.distSBGO <= HOLDING.sbgoDepartureNM || sample.vrate >= HOLDING.sbgoDepartureClimbFpm)) ||
-    (ctx.destIsSBGO && sample.distSBGO <= HOLDING.sbgoArrivalNM);
+/** Tráfego de chegada/saída de aeroportos vizinhos (ex.: Goiânia) faz curvas parecidas com espera. */
+function isNeighborTraffic(sample, ctx) {
+  return HOLDING_NEIGHBORS.some((apt) => {
+    const distNM = haversineNM(sample.lat, sample.lon, apt.lat, apt.lon);
+    return distNM <= HOLDING.neighborExclusionNM ||
+      (ctx.origin === apt.icao && (distNM <= HOLDING.neighborDepartureNM || sample.vrate >= HOLDING.neighborDepartureClimbFpm)) ||
+      (ctx.destination === apt.icao && distNM <= HOLDING.neighborArrivalNM);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -388,7 +392,7 @@ function byPriorityThenDistance(a, b) {
   const pa = getAlertMeta(a.statusType).priority || 0;
   const pb = getAlertMeta(b.statusType).priority || 0;
   if (pb !== pa) return pb - pa;
-  return a.distSBBR - b.distSBBR;
+  return a.distBase - b.distBase;
 }
 
 function aircraftIdentity(ac, state) {
@@ -404,7 +408,7 @@ function aircraftIdentity(ac, state) {
 
 function buildAlert(ac, state, route, sample) {
   const origin = state.plan?.origin || (route?.origin && route.origin !== UNKNOWN ? route.origin : UNKNOWN);
-  const originalDest = state.plan?.destination || (route?.destination && route.destination !== UNKNOWN ? route.destination : "SBBR");
+  const originalDest = state.plan?.destination || (route?.destination && route.destination !== UNKNOWN ? route.destination : BASE.icao);
   const { summary, speechText } = describeAlert(state, sample);
   const { hex, callsign, airline, airlineCategory, registration, aircraftType } = aircraftIdentity(ac, state);
 
@@ -420,7 +424,7 @@ function buildAlert(ac, state, route, sample) {
     type: state.statusType,
     origin,
     originalDest,
-    distSBBR: sample.distSBBR,
+    distBase: sample.distBase,
     alt: sample.alt,
     gs: sample.gs,
     track: sample.track,
@@ -436,27 +440,27 @@ function describeAlert(state, sample) {
   if (state.statusType === AlertType.DIVERT_FROM) {
     const { target, targetCity, plannedDest } = state.divert;
     return {
-      summary: `${state.callsign} (plano ${plannedDest}) alternou de Brasília para ${target} (${targetCity})`,
-      speechText: `Alerta de alternado: ${state.callsign} desistiu de Brasília e segue para ${targetCity}`
+      summary: `${state.callsign} (plano ${plannedDest}) alternou de ${BASE.city} para ${target} (${targetCity})`,
+      speechText: `Alerta de alternado: ${state.callsign} desistiu de ${BASE.city} e segue para ${targetCity}`
     };
   }
   if (state.statusType === AlertType.DIVERT_TO) {
     const { plannedDest } = state.divert;
     return {
-      summary: `${state.callsign} (plano ${plannedDest}) alternou para Brasília (SBBR)`,
-      speechText: `Alerta de alternado: ${state.callsign}, que ia para ${plannedDest}, está pousando em Brasília`
+      summary: `${state.callsign} (plano ${plannedDest}) alternou para ${BASE.city} (${BASE.icao})`,
+      speechText: `Alerta de alternado: ${state.callsign}, que ia para ${plannedDest}, está pousando em ${BASE.city}`
     };
   }
   if (state.statusType === AlertType.GO_AROUND) {
     return {
-      summary: `${state.callsign} arremeteu na aproximação de SBBR (+${Math.round(sample.vrate)} fpm)`,
-      speechText: `Alerta de arremetida em Brasília: ${state.callsign}`
+      summary: `${state.callsign} arremeteu na aproximação de ${BASE.icao} (+${Math.round(sample.vrate)} fpm)`,
+      speechText: `Alerta de arremetida em ${BASE.city}: ${state.callsign}`
     };
   }
   if (state.statusType === AlertType.HOLDING) {
     return {
-      summary: `${state.callsign} em órbita de espera na TMA Brasília (${sample.distSBBR.toFixed(0)} NM)`,
-      speechText: `Atenção: ${state.callsign} entrou em órbita de espera em Brasília`
+      summary: `${state.callsign} em órbita de espera na TMA ${BASE.city} (${sample.distBase.toFixed(0)} NM)`,
+      speechText: `Atenção: ${state.callsign} entrou em órbita de espera em ${BASE.city}`
     };
   }
   return { summary: state.reason, speechText: "" };
@@ -473,7 +477,7 @@ function buildFlight(ac, state, route, sample) {
     track: sample.track,
     vrate: sample.vrate,
     squawk: ac.squawk || UNKNOWN,
-    distSBBR: sample.distSBBR,
+    distBase: sample.distBase,
     origin: route?.origin || UNKNOWN,
     destination: route?.destination || UNKNOWN,
     statusType: state.statusType,

@@ -1,27 +1,31 @@
-# Flight on time — Alerta SBBR
+# Flight on time — Radar de Alternados
 
-Aplicativo Web / PWA de monitoramento aéreo em tempo real para a **TMA Brasília (`SBBR`)** e seus principais aeroportos alternados (`SBGO` Goiânia, `SBCF` Confins, `SBUL` Uberlândia e `SBPJ` Palmas), com alertas sonoros, visuais, por voz e notificações quando aeronaves alternam, arremetem ou entram em órbita de espera.
+Aplicativo Web / PWA de monitoramento aéreo em tempo real para **os aeroportos do Brasil com voos regulares** (128 bases), com **Brasília (`SBBR`) como favorito e padrão**. Alertas sonoros, visuais, por voz e notificações quando aeronaves alternam, arremetem ou entram em órbita de espera na base escolhida.
 
 ## Funcionalidades Principais
 
+- **Tela de boas-vindas e escolha da base**:
+  - Ao abrir, o app carrega o sistema e mostra uma caixa para escolher a base a acompanhar: favoritos no topo (Brasília sempre primeiro, fixa), busca por cidade, ICAO ou IATA e ★ para favoritar outras.
+  - A base pode ser trocada a qualquer momento pelo botão com o código ICAO no cabeçalho. Radar, METAR, pistas, alertas e simulação seguem a base escolhida.
+  - Catálogo gerado do [OurAirports](https://ourairports.com/data/) (domínio público) por `tools/build_airport_catalog.py`; as pistas de Brasília foram medidas no satélite.
 - **Mapa estilo Flightradar24 (4 camadas)**:
   - **FR24 Satélite Híbrido** (padrão: satélite com rótulos de cidades/fronteiras), **FR24 Relevo**, **FR24 Claro** e **ATC Escuro**, além de fallback em Canvas HTML5 para uso offline.
-  - Pistas `11L/29R` e `11R/29L` de Brasília com cones de aproximação de 10 NM, anéis de alcance (`30`, `87` e `180` NM), silhuetas SVG por porte da aeronave e trilhas coloridas por altitude.
+  - Pistas da base com cones de aproximação de 10 NM (quando as duas cabeceiras têm coordenadas medidas), anéis de alcance (`30`, `87` e `180` NM), silhuetas SVG por porte da aeronave e trilhas coloridas por altitude.
 - **Agregação Paralela de 4 Fontes ADS-B**:
-  - Consulta simultaneamente **Flightradar24**, **ADSB.fi**, **ADSB.lol** e **OpenSky Network** com deduplicação por ICAO hex/callsign e conversão automática de rotas IATA → ICAO.
+  - Consulta simultaneamente **Flightradar24**, **ADSB.fi**, **ADSB.lol** e **OpenSky Network** num raio de 250 NM da base (`/api/adsb?base=ICAO`), com deduplicação por ICAO hex/callsign e conversão automática de rotas IATA → ICAO.
 - **METAR ao Vivo (`AviationWeather`)**:
-  - Exibe boletins atualizados de `SBBR`, `SBGO`, `SBCF`, `SBUL` e `SBPJ`, estimando a cabeceira ativa em Brasília e o risco meteorológico de alternância (`BAIXO`, `MODERADO`, `ALTO - CB/TS`).
-- **Motor Heurístico de Detecção (4 Regras Refinadas)**:
-  - `DIVERT_FROM_SBBR` — Voos para Brasília que mudam de rota após aproximação/espera rumo a `SBGO`, `SBCF`, `SBUL` ou `SBPJ`.
-  - `DIVERT_TO_SBBR` — Voos de outros destinos que quebram drasticamente o plano de voo original e iniciam aproximação terminal para `SBBR`.
-  - `GO_AROUND_SBBR` — Arremetidas alinhadas ao eixo das pistas `11/29` (com exclusão de decolagens).
-  - `HOLDING_SBBR` — Órbitas de espera em circuito fechado (excluindo curvas de procedimento STAR).
+  - Boletins da base e de até 4 aeroportos vizinhos (em Brasília: `SBGO`, `SBCF`, `SBUL` e `SBPJ`), estimando a cabeceira ativa e o risco meteorológico de alternância (`BAIXO`, `MODERADO`, `ALTO - CB/TS`).
+- **Motor Heurístico de Detecção (4 Regras)** — calibrado em Brasília; em outras bases os limites de altitude mantêm a mesma altura sobre a pista:
+  - `DIVERT_FROM_BASE` — Voos com plano para a base que chegam à aproximação e seguem para outro aeroporto.
+  - `DIVERT_TO_BASE` — Voos com plano para outro destino que descem para pousar na base.
+  - `GO_AROUND` — Arremetidas alinhadas ao eixo das pistas da base (com exclusão de decolagens).
+  - `HOLDING` — Órbitas de espera em circuito fechado entre 30 e 87 NM (excluindo curvas de STAR e o tráfego normal de aeroportos vizinhos, como Goiânia para Brasília).
 - **Filtro por Companhia Aérea**:
   - Filtragem sincronizada entre mapa e lista de voos (`LATAM`, `GOL`, `Azul`, `Voepass`, `Internacionais`, `Cargueiros`, `FAB`, `Executiva`).
 - **Aba Torre — Escuta VHF Real em Segundo Plano**:
   - Mini-player persistente que continua tocando ao trocar de aba, conectado a receptores VHF reais (ex.: **Centro Brasília `128.500 MHz`**, **Brasília Setor `134.000 MHz`**, SP, Curitiba e Campinas) via proxy `/api/atc-stream`, suporte a YouTube Live/Icecast e *Auto-Ducking* automático durante alertas.
 - **Simulador de Cenário Real**:
-  - Botão **⚡ Simular Cenário de Alternados** para testar tempestade `CB/TS` em Brasília com arremetida, esperas e desvios.
+  - Botão **⚡ Simular Alertas** para testar tempestade `CB/TS` na base com arremetidas, esperas e alternados (o cenário é girado para o eixo da pista da base).
 
 ## Como Executar Localmente (PC)
 
@@ -72,7 +76,7 @@ A pasta `android/` contém um aplicativo Android nativo em Kotlin que roda **100
 - `manifest.json`, `sw.js`, `icon.svg` — Configuração PWA instalável e notificações.
 - `android/` — Projeto Android nativo (WebView com o Web App + API local no aparelho, configuração Gradle). Código em `app/src/main/java/br/com/bsbalternados/radar/`:
   - `MainActivity.kt` — Tela única: monta a WebView, liga as peças e trata o botão Voltar.
-  - `config/` — Endereço interno da WebView, aeroporto de referência (SBBR), área monitorada e conversão IATA → ICAO.
+  - `config/` — Endereço interno da WebView, área monitorada por base (`MonitorArea`), catálogo de aeroportos gerado e conversão IATA → ICAO.
   - `data/` — Dados sem dependência do Android: cliente HTTP (`http/`), fontes ADS-B com normalização e mesclagem (`adsb/`), METAR (`metar/`) e áudio dos receptores VHF (`atc/`).
   - `web/` — `LocalApiRouter` (rotas `/api/*` atendidas no aparelho), `RadarWebViewClient` (assets, API ou navegador externo), `AndroidBridge` (`window.AndroidBridge`) e configurações de segurança da WebView.
   - `notifications/` e `power/` — Notificações de alerta e wake lock para o monitoramento continuar com a tela apagada.

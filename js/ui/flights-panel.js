@@ -10,11 +10,12 @@ import {
   getAirlineCategory
 } from "../config/airlines.js";
 import { getAlertMeta, isAlertStatus } from "../config/alerts.js";
+import { BASE } from "../config/base-airport.js";
 import { byId, queryAll, setText } from "../utils/dom.js";
 import { escapeHtml, formatAlt, UNKNOWN } from "../utils/format.js";
 
-/** Até esta distância (NM) um voo sem destino SBBR ainda aparece no filtro "SBBR". */
-const SBBR_FILTER_RADIUS_NM = 55;
+/** Até esta distância (NM) um voo com outro destino ainda aparece no filtro da base. */
+const BASE_FILTER_RADIUS_NM = 55;
 
 export function filterByAirline(flights, airlineFilter) {
   if (!airlineFilter || airlineFilter === ALL_FILTER) return flights;
@@ -23,7 +24,7 @@ export function filterByAirline(flights, airlineFilter) {
 
 const STATUS_FILTERS = Object.freeze({
   alert: (fl) => isAlertStatus(fl.statusType),
-  sbbr: (fl) => fl.destination === "SBBR" || fl.distSBBR <= SBBR_FILTER_RADIUS_NM,
+  base: (fl) => fl.destination === BASE.icao || fl.distBase <= BASE_FILTER_RADIUS_NM,
   // Sem rota conhecida, só passa se o prefixo for de companhia comercial
   commercial: (fl) => fl.origin !== UNKNOWN || fl.destination !== UNKNOWN || COMMERCIAL_CALLSIGN_RE.test(fl.callsign)
 });
@@ -77,7 +78,7 @@ function flightRow(fl) {
             ${formatAlt(fl.alt)}<br/>
             <span style="color:var(--text-dim);font-size:0.68rem">${Math.round(fl.gs)} kt</span>
           </td>
-          <td style="font-family:var(--font-mono)">${fl.distSBBR.toFixed(0)} NM</td>
+          <td style="font-family:var(--font-mono)">${fl.distBase.toFixed(0)} NM</td>
           <td><button class="btn btn-xs btn-ghost" type="button" data-hex="${escapeHtml(fl.hex)}">Ver</button></td>
         `;
   return tr;

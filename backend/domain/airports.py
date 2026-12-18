@@ -1,19 +1,69 @@
-"""Aeroportos de referência e conversão de códigos IATA -> ICAO."""
+"""Aeroportos de referência: área monitorada por base, estações METAR e IATA -> ICAO."""
 
 from __future__ import annotations
 
+import math
+import re
+from dataclasses import dataclass
 from typing import Mapping, Optional, Tuple
 
-# Brasília (SBBR): centro da área monitorada
-SBBR_LAT = -15.8711
-SBBR_LON = -47.9186
-MONITOR_RADIUS_NM = 250
+from backend.domain.airport_catalog import AIRPORT_CATALOG
 
-# Bounding box aproximado (~250+ NM ao redor de SBBR): (lat_min, lat_max, lon_min, lon_max)
-MONITOR_BOUNDS: Tuple[float, float, float, float] = (-21.5, -9.5, -54.5, -42.0)
+DEFAULT_BASE = "SBBR"
+MONITOR_RADIUS_NM = 250
+_NM_PER_DEGREE = 60.0
+
+
+@dataclass(frozen=True)
+class MonitorArea:
+    """Área monitorada ao redor de uma base: centro, raio e retângulo equivalente."""
+
+    icao: str
+    lat: float
+    lon: float
+    radius_nm: int
+    # (lat_min, lat_max, lon_min, lon_max)
+    bounds: Tuple[float, float, float, float]
+
+
+def _area_around(icao: str, lat: float, lon: float) -> MonitorArea:
+    lat_span = MONITOR_RADIUS_NM / _NM_PER_DEGREE
+    lon_span = lat_span / math.cos(math.radians(lat))
+    bounds = (round(lat - lat_span, 2), round(lat + lat_span, 2), round(lon - lon_span, 2), round(lon + lon_span, 2))
+    return MonitorArea(icao, lat, lon, MONITOR_RADIUS_NM, bounds)
+
+
+# Brasília mantém o centro e o retângulo usados desde a primeira versão.
+_BRASILIA = MonitorArea(DEFAULT_BASE, -15.8711, -47.9186, MONITOR_RADIUS_NM, (-21.5, -9.5, -54.5, -42.0))
+
+
+def monitor_area(icao: object) -> MonitorArea:
+    """Área da base pedida; código desconhecido ou vazio volta para Brasília."""
+    code = str(icao or "").strip().upper()
+    entry = AIRPORT_CATALOG.get(code)
+    if code == DEFAULT_BASE or not entry:
+        return _BRASILIA
+    lat, lon, _iata = entry
+    return _area_around(code, lat, lon)
+
 
 # SBBR e seus alternados principais (Goiânia, Confins, Uberlândia, Palmas)
 METAR_AIRPORTS: Tuple[str, ...] = ("SBBR", "SBGO", "SBCF", "SBUL", "SBPJ")
+MAX_METAR_STATIONS = 8
+_ICAO_RE = re.compile(r"^[A-Z]{4}$")
+
+
+def parse_metar_stations(raw: object) -> Tuple[str, ...]:
+    """Estações pedidas (``SBGR,SBSP``): só códigos ICAO, sem repetir, no máximo 8.
+
+    Sem nenhuma estação válida, volta para as de Brasília.
+    """
+    codes = []
+    for part in str(raw or "").upper().split(","):
+        code = part.strip()
+        if _ICAO_RE.match(code) and code not in codes:
+            codes.append(code)
+    return tuple(codes[:MAX_METAR_STATIONS]) or METAR_AIRPORTS
 
 # Mapeamento IATA -> ICAO para aeroportos que operam na região de Brasília
 IATA_TO_ICAO: Mapping[str, str] = {

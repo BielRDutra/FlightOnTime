@@ -3,7 +3,7 @@
  */
 
 import { ALL_AIRLINE_CATEGORIES, ALL_FILTER, COMMERCIAL_AIRLINE_CATEGORIES, getAirlineCategory } from "./config/airlines.js";
-import { SBBR } from "./config/airports.js";
+import { BASE } from "./config/base-airport.js";
 import { fetchAircraft } from "./data/adsb-repository.js";
 import { fetchMetars } from "./data/metar-repository.js";
 import { fetchMissingRoutes } from "./data/route-repository.js";
@@ -28,6 +28,8 @@ import {
   renderAirlineFilterSelection,
   renderFlightsTable
 } from "./ui/flights-panel.js";
+import { applyBaseLabels } from "./ui/base-labels.js";
+import { BasePicker } from "./ui/base-picker.js";
 import { InitialLoader } from "./ui/initial-loader.js";
 import { bindMapControls, renderMapControls } from "./ui/map-panel.js";
 import { RadarMapController } from "./ui/map/radar-map.js";
@@ -47,6 +49,26 @@ const SETTINGS_SAVE_DELAY_MS = 400;
 
 const SourceMode = Object.freeze({ LIVE: "dot-live", SIM: "dot-sim", ERROR: "dot-err" });
 
+/**
+ * Marca, só nesta aba do navegador, que a página recarregou porque o usuário
+ * acabou de escolher outra base: a escolha não precisa ser feita de novo.
+ */
+const BASE_SWITCH_FLAG = "fot_base_just_chosen";
+
+function consumeBaseSwitchFlag() {
+  try {
+    const chosen = window.sessionStorage.getItem(BASE_SWITCH_FLAG) === "1";
+    window.sessionStorage.removeItem(BASE_SWITCH_FLAG);
+    return chosen;
+  } catch (_err) {
+    return false;
+  }
+}
+
+function markBaseSwitch() {
+  try { window.sessionStorage.setItem(BASE_SWITCH_FLAG, "1"); } catch (_err) { /* armazenamento indisponível */ }
+}
+
 export class FlightOnTimeApp {
   constructor() {
     /** Configurações em uso; gravadas no aparelho por ``settingsRepository``. */
@@ -61,7 +83,7 @@ export class FlightOnTimeApp {
     this.searchTerm = "";
     this.selectedHex = null;
     this.bannerCallsign = null;
-    this.latestSbbrMetar = null;
+    this.latestBaseMetar = null;
     this.lastMetarFetch = 0;
     this.pollTimer = null;
     this.simTimer = null;
@@ -85,7 +107,17 @@ export class FlightOnTimeApp {
       initialLayer: this.settings.mapLayer
     });
     this.atcRadio = new AtcRadioController({ onRequestTab: (tab) => this.switchTab(tab) });
-    this.loader = new InitialLoader(() => this.radar.refreshSize());
+    applyBaseLabels();
+    this.basePicker = new BasePicker({
+      onChoose: (icao) => this.chooseBase(icao),
+      onToggleFavorite: (icao) => this.toggleFavoriteAirport(icao)
+    });
+    // Tela de boas-vindas: ao terminar de carregar, pede a base (exceto logo após uma troca)
+    const baseJustChosen = consumeBaseSwitchFlag();
+    this.loader = new InitialLoader(
+      () => this.radar.refreshSize(),
+      baseJustChosen ? null : () => this.openBasePicker({ welcome: true })
+    );
     this.apkModal = new ApkModal();
     this.wakeLock = new ScreenWakeLock(() => this.settings.keepScreenOn);
 
@@ -131,7 +163,7 @@ export class FlightOnTimeApp {
         markPushActive(btnPush);
         this.dispatcher.sendNotification(
           "Notificações Ativadas",
-          "Você será avisado imediatamente quando aviões alternarem em SBBR.",
+          `Você será avisado imediatamente quando aviões alternarem em ${BASE.icao}.`,
           "bsb-push-ok"
         );
       } else {
@@ -140,6 +172,7 @@ export class FlightOnTimeApp {
     });
 
     onClick("btnSim", () => (this.sim.active ? this.stopSimulation() : this.startSimulation()));
+    onClick("btnChangeBase", () => this.openBasePicker({ welcome: false }));
     onClick("btnSettings", () => this.switchTab("rules"));
   }
 
@@ -155,7 +188,7 @@ export class FlightOnTimeApp {
         this.radar.toggleLabels();
         this._renderMapControls();
       },
-      onCenter: () => this.radar.centerOn(SBBR.lat, SBBR.lon, 8),
+      onCenter: () => this.radar.centerOn(BASE.lat, BASE.lon, 8),
       getState: () => this.radar
     });
     this._renderMapControls();
@@ -295,6 +328,41 @@ export class FlightOnTimeApp {
     return changed;
   }
 
+  // ---------------------------------------------------------------------------
+  // Base acompanhada
+  // ---------------------------------------------------------------------------
+  /**
+   * @param {{welcome: boolean}} options ``welcome``: aberta pela tela de boas-vindas
+   *   (fechar = seguir com a base atual e entrar no app)
+   */
+  openBasePicker({ welcome }) {
+    this.basePicker.open({
+      currentIcao: BASE.icao,
+      favorites: this.settings.favoriteAirports,
+      closable: !welcome,
+      onClose: welcome ? () => this.loader.dismiss() : null
+    });
+  }
+
+  /** Mesma base: só fecha a caixa. Outra base: grava a escolha e recarrega o app nela. */
+  chooseBase(icao) {
+    if (icao === BASE.icao) {
+      this.basePicker.close();
+      return;
+    }
+    this.updateSettings({ baseAirport: icao });
+    this._flushSettings();
+    markBaseSwitch();
+    window.location.reload();
+  }
+
+  toggleFavoriteAirport(icao) {
+    const favorites = this.settings.favoriteAirports;
+    const next = favorites.includes(icao) ? favorites.filter((code) => code !== icao) : [...favorites, icao];
+    this.updateSettings({ favoriteAirports: next });
+    this.basePicker.setFavorites(this.settings.favoriteAirports);
+  }
+
   /** Apaga as configurações salvas e volta tudo ao padrão. */
   resetSettings() {
     clearTimeout(this.settingsSaveTimer);
@@ -307,6 +375,8 @@ export class FlightOnTimeApp {
     if (previous.pollIntervalSec !== this.settings.pollIntervalSec && !this.sim.active) this._scheduleLivePolling();
     if (previous.keepScreenOn !== this.settings.keepScreenOn) this.setKeepScreenOn(this.settings.keepScreenOn);
     if (previous.mapLayer !== this.settings.mapLayer) this.radar.selectBaseLayer(this.settings.mapLayer);
+    // O padrão volta para Brasília: recarrega se outra base estava aberta
+    if (this.settings.baseAirport !== BASE.icao) window.location.reload();
   }
 
   _scheduleSettingsSave() {
@@ -434,10 +504,10 @@ export class FlightOnTimeApp {
   }
 
   renderMetars(metars) {
-    const sbbr = renderMetarStrip(metars);
-    if (sbbr) {
-      this.latestSbbrMetar = sbbr;
-      renderActiveRunway(this.flights, sbbr);
+    const baseMetar = renderMetarStrip(metars);
+    if (baseMetar) {
+      this.latestBaseMetar = baseMetar;
+      renderActiveRunway(this.flights, baseMetar);
     }
   }
 
@@ -453,7 +523,7 @@ export class FlightOnTimeApp {
 
     byId("btnSim").classList.add("sim-active");
     setText("btnSimLabel", "Parar Simulação (Voltar ao Vivo)");
-    setSourceIndicator("Simulação Ativa (CB SBBR)", SourceMode.SIM);
+    setSourceIndicator(`Simulação Ativa (CB ${BASE.icao})`, SourceMode.SIM);
     this.renderMetars(this.sim.getSimulatedMetars());
 
     this.sim.generateInitialFrames().forEach((frame) => {
@@ -508,7 +578,7 @@ export class FlightOnTimeApp {
     const flights = this._flightsForSelectedAirline();
     renderAirlineCounters(this.flights, flights.length, this.airlineFilter);
     renderAlertAirlineCounts(this.tracker.activeAlerts);
-    renderActiveRunway(this.flights, this.latestSbbrMetar);
+    renderActiveRunway(this.flights, this.latestBaseMetar);
     setText("lastUpdateLabel", `Atualizado ${formatTime(Date.now())}`);
 
     this.radar.updateFlights(flights);

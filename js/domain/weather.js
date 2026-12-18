@@ -1,8 +1,8 @@
 /**
- * Interpretação de METAR: categoria de tempo, risco de alternância e pista ativa estimada em SBBR.
+ * Interpretação de METAR: categoria de tempo, risco de alternância e pista ativa estimada na base.
  */
 
-import { SBBR, SBBR_RUNWAY_HEADING_11, SBBR_RUNWAY_HEADING_29 } from "../config/airports.js";
+import { aboveBase, BASE } from "../config/base-airport.js";
 import { angleDiff, bearingDeg } from "../utils/geo.js";
 
 export const WeatherClass = Object.freeze({ STORM: "wx-storm", IFR: "wx-ifr", VFR: "wx-vfr" });
@@ -13,8 +13,6 @@ export const MeteoRisk = Object.freeze({
   LOW: { label: "BAIXO", cssClass: "badge-risk-low" }
 });
 
-const RUNWAYS_11 = "11L / 11R";
-const RUNWAYS_29 = "29L / 29R";
 
 export function metarStation(metar) {
   return metar.icaoId || metar.station_id || "---";
@@ -32,12 +30,12 @@ export function classifyWeather(metar) {
   return lowVisibility ? WeatherClass.IFR : WeatherClass.VFR;
 }
 
-/** Risco meteorológico de alternância em SBBR. */
-export function assessMeteoRisk(sbbrMetar) {
-  const raw = sbbrMetar.rawOb || "";
+/** Risco meteorológico de alternância na base. */
+export function assessMeteoRisk(baseMetar) {
+  const raw = baseMetar.rawOb || "";
   if (/TS|CB|SQ|\+RA/i.test(raw)) return MeteoRisk.HIGH;
-  const lowVisibility = sbbrMetar.visib != null && Number(sbbrMetar.visib) < 5;
-  if (lowVisibility || Number(sbbrMetar.wgst || 0) >= 22) return MeteoRisk.MEDIUM;
+  const lowVisibility = baseMetar.visib != null && Number(baseMetar.visib) < 5;
+  if (lowVisibility || Number(baseMetar.wgst || 0) >= 22) return MeteoRisk.MEDIUM;
   return MeteoRisk.LOW;
 }
 
@@ -45,50 +43,77 @@ export function assessMeteoRisk(sbbrMetar) {
 // Pista ativa
 // ---------------------------------------------------------------------------
 const FINAL_APPROACH = Object.freeze({
-  maxDistNM: 16, minAltFt: 3400, maxAltFt: 7200, minGs: 95, corridorDeg: 28, trackDeg: 25
+  maxDistNM: 16, minAltFt: aboveBase(3400), maxAltFt: aboveBase(7200), minGs: 95, corridorDeg: 28, trackDeg: 25
 });
-/** Vento de cauda (kt) na 11 a partir do qual a 29 passa a ser preferida. */
+/** Pistas paralelas ao eixo principal (até 10° de diferença) entram na mesma cabeceira. */
+const PARALLEL_TOLERANCE_DEG = 10;
+
+/**
+ * Eixo principal da base e os nomes das cabeceiras em cada sentido.
+ * O sentido "preferencial" é o da cabeceira de número menor (a 11 em Brasília).
+ */
+export function primaryRunwayAxis(airport) {
+  const primary = airport.runways[0];
+  const preferred = [];
+  const opposite = [];
+  for (const rwy of airport.runways) {
+    if (angleDiff(rwy.hdg, primary.hdg) <= PARALLEL_TOLERANCE_DEG) {
+      preferred.push(rwy.name1);
+      opposite.push(rwy.name2);
+    } else if (angleDiff(rwy.hdg, primary.hdg + 180) <= PARALLEL_TOLERANCE_DEG) {
+      preferred.push(rwy.name2);
+      opposite.push(rwy.name1);
+    }
+  }
+  return {
+    preferred: { label: preferred.sort().join(" / "), heading: primary.hdg },
+    opposite: { label: opposite.sort().join(" / "), heading: (primary.hdg + 180) % 360 }
+  };
+}
+
+const AXIS = primaryRunwayAxis(BASE);
+/** Vento de cauda (kt) na cabeceira preferencial a partir do qual a oposta passa a ser usada. */
 const TAILWIND_LIMIT_KT = 6;
 const MIN_WIND_FOR_RUNWAY_KT = 6;
 
 /**
  * Estima a cabeceira em uso: primeiro pelo fluxo real de aproximações,
- * depois pelo vento do METAR (a 11 é a preferencial).
+ * depois pelo vento do METAR (a cabeceira de número menor é a preferencial).
  * @returns {string} ex.: "29L / 29R (270°/12kt)"
  */
-export function estimateActiveRunway(flights, sbbrMetar) {
-  const { score11, score29 } = scoreApproachFlow(flights);
-  const wind = parseWind(sbbrMetar);
+export function estimateActiveRunway(flights, baseMetar) {
+  const { preferred, opposite } = scoreApproachFlow(flights);
+  const wind = parseWind(baseMetar);
 
-  let runways = RUNWAYS_11;
-  if (score11 !== score29) {
-    runways = score11 > score29 ? RUNWAYS_11 : RUNWAYS_29;
+  let runways = AXIS.preferred.label;
+  if (preferred !== opposite) {
+    runways = preferred > opposite ? AXIS.preferred.label : AXIS.opposite.label;
   } else if (!wind.isVariable && Number.isFinite(wind.dir) && wind.speed > MIN_WIND_FOR_RUNWAY_KT) {
-    const tailwind11 = wind.speed * Math.cos(((wind.dir - SBBR_RUNWAY_HEADING_29) * Math.PI) / 180);
-    runways = tailwind11 > TAILWIND_LIMIT_KT ? RUNWAYS_29 : RUNWAYS_11;
+    const tailwind = wind.speed * Math.cos(((wind.dir - AXIS.opposite.heading) * Math.PI) / 180);
+    runways = tailwind > TAILWIND_LIMIT_KT ? AXIS.opposite.label : AXIS.preferred.label;
   }
-  return `${runways}${sbbrMetar ? describeWind(wind) : ""}`;
+  return `${runways}${baseMetar ? describeWind(wind) : ""}`;
 }
 
-/** Conta aeronaves em final alinhadas a cada cabeceira. */
+/** Conta aeronaves em final alinhadas a cada sentido do eixo principal. */
 function scoreApproachFlow(flights) {
-  let score11 = 0;
-  let score29 = 0;
+  let preferred = 0;
+  let opposite = 0;
   for (const fl of Array.isArray(flights) ? flights : []) {
     if (!isOnFinalApproach(fl)) continue;
-    if (angleDiff(fl.track, SBBR_RUNWAY_HEADING_11) <= FINAL_APPROACH.trackDeg) score11 += 1;
-    else if (angleDiff(fl.track, SBBR_RUNWAY_HEADING_29) <= FINAL_APPROACH.trackDeg) score29 += 1;
+    if (angleDiff(fl.track, AXIS.preferred.heading) <= FINAL_APPROACH.trackDeg) preferred += 1;
+    else if (angleDiff(fl.track, AXIS.opposite.heading) <= FINAL_APPROACH.trackDeg) opposite += 1;
   }
-  return { score11, score29 };
+  return { preferred, opposite };
 }
 
 function isOnFinalApproach(fl) {
-  if (fl.distSBBR == null || fl.distSBBR > FINAL_APPROACH.maxDistNM) return false;
+  if (fl.distBase == null || fl.distBase > FINAL_APPROACH.maxDistNM) return false;
   if (fl.alt == null || fl.alt < FINAL_APPROACH.minAltFt || fl.alt > FINAL_APPROACH.maxAltFt) return false;
   if (fl.gs == null || fl.gs < FINAL_APPROACH.minGs || fl.track == null) return false;
-  const bearing = bearingDeg(SBBR.lat, SBBR.lon, fl.lat, fl.lon);
-  return angleDiff(bearing, SBBR_RUNWAY_HEADING_29) <= FINAL_APPROACH.corridorDeg ||
-    angleDiff(bearing, SBBR_RUNWAY_HEADING_11) <= FINAL_APPROACH.corridorDeg;
+  const bearing = bearingDeg(BASE.lat, BASE.lon, fl.lat, fl.lon);
+  return angleDiff(bearing, AXIS.opposite.heading) <= FINAL_APPROACH.corridorDeg ||
+    angleDiff(bearing, AXIS.preferred.heading) <= FINAL_APPROACH.corridorDeg;
 }
 
 /** Vento do METAR (campos numéricos ou texto bruto), tratando "VRB" sem gerar NaN. */

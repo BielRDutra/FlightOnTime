@@ -2,10 +2,10 @@
  * Detecção de alternados com mudança de rota confirmada.
  *
  * Só há alternado quando o voo faz algo que CONTRADIZ o plano de voo conhecido:
- *  - DE SBBR: o plano era pousar em Brasília, o avião chegou à aproximação e
+ *  - DA BASE: o plano era pousar no aeroporto base, o avião chegou à aproximação e
  *    depois se afastou de forma sustentada rumo a outro aeroporto;
- *  - PARA SBBR: o plano era outro destino, e o avião está descendo para pousar
- *    em Brasília, afastando-se do destino planejado.
+ *  - PARA A BASE: o plano era outro destino, e o avião está descendo para pousar
+ *    na base, afastando-se do destino planejado.
  *
  * Sem plano de voo conhecido nunca há alerta: um voo para Goiânia que passa
  * perto de Brasília está apenas seguindo o plano. Escalas da rota contam como
@@ -13,45 +13,49 @@
  * condição precisa se repetir em leituras seguidas antes do alerta.
  */
 
-import { AIRPORTS_LOOKUP, SBBR } from "../config/airports.js";
+import { AIRPORTS_LOOKUP } from "../config/airports.js";
+import { aboveBase, BASE } from "../config/base-airport.js";
 import { UNKNOWN } from "../utils/format.js";
-import { angleDiff, bearingDeg, haversineNM, isAlignedWithSBBRRunways, isOnSBBRRunwayAxis } from "../utils/geo.js";
+import { isAlignedWithBaseRunways, isOnBaseRunwayAxis } from "./runway-geometry.js";
+import { angleDiff, bearingDeg, haversineNM } from "../utils/geo.js";
 
-export const DivertDirection = Object.freeze({ FROM_SBBR: "FROM_SBBR", TO_SBBR: "TO_SBBR" });
+export const DivertDirection = Object.freeze({ FROM_BASE: "FROM_BASE", TO_BASE: "TO_BASE" });
 
+/** Limites da regra (altitudes calibradas em Brasília e levadas à base por ``aboveBase``). */
 export const DIVERT = Object.freeze({
   /** Leituras seguidas com a condição verdadeira antes de alertar. */
   confirmSamples: 3,
-  // --- DE SBBR ---
-  approachMaxDistNM: 25,        // chegou mesmo à aproximação de Brasília...
-  approachMaxAltFt: 10000,      // ...e baixo (≈ 6.500 ft acima do aeródromo)
+  // --- DA BASE ---
+  approachMaxDistNM: 25,        // chegou mesmo à aproximação da base...
+  approachMaxAltFt: aboveBase(10000), // ...e baixo (≈ 6.500 ft acima do aeródromo)
   departMinExtraNM: 20,         // afastou-se 20 NM além do ponto mais próximo
-  minOutboundSteps: 4,          // distância a SBBR crescendo em 4 leituras seguidas
-  awayFromSBBRMinDeg: 110,      // proa apontando para longe de Brasília
+  minOutboundSteps: 4,          // distância à base crescendo em 4 leituras seguidas
+  awayFromBaseMinDeg: 110,      // proa apontando para longe da base
   alternateMaxBearingDiff: 15,  // proa apontando para o aeroporto alternado
   alternateMaxDistNM: 450,      // aeroportos considerados como alternado
-  // --- PARA SBBR ---
+  // --- PARA A BASE ---
   terminalMaxDistNM: 20,
-  terminalMaxAltFt: 9000,
+  terminalMaxAltFt: aboveBase(9000),
   descentFpm: -300,
-  approachLevelAltFt: 7000,     // nivelado baixo (≈ 3.500 ft acima de SBBR) conta como aproximação
-  headingToSBBRMaxDeg: 25,
-  planMinDistFromSBBRNM: 40,    // destino planejado longe de Brasília
+  approachLevelAltFt: aboveBase(7000), // nivelado baixo (≈ 3.500 ft acima da base) conta como aproximação
+  headingToBaseMaxDeg: 25,
+  planMinDistFromBaseNM: 40,    // destino planejado longe da base
   divergeMinNM: 5,              // afastou-se do destino planejado
   divergeMinDeg: 60,            // ou a proa diverge do destino planejado
   // Destino distante (≥ 150 NM): quem ia para lá estaria em cruzeiro sobre
-  // Brasília, então descer para pousar aqui já contraria o plano.
+  // a base, então descer para pousar aqui já contraria o plano.
   farPlanNM: 150,
   farTerminalMaxDistNM: 15,
-  farTerminalMaxAltFt: 8000,
+  farTerminalMaxAltFt: aboveBase(8000),
   finalMaxDistNM: 12,           // destino sem coordenadas: só na final da pista
-  finalMaxAltFt: 7500
+  finalMaxAltFt: aboveBase(7500)
 });
 
-/** Aeroportos próximos o bastante para servir de alternado a SBBR. */
+/** Aeroportos próximos o bastante para servir de alternado à base (os pequenos ficam de fora). */
 const ALTERNATE_CANDIDATES = Object.freeze(
   Object.values(AIRPORTS_LOOKUP).filter(
-    (apt) => apt.icao !== SBBR.icao && haversineNM(SBBR.lat, SBBR.lon, apt.lat, apt.lon) <= DIVERT.alternateMaxDistNM
+    (apt) => apt.icao !== BASE.icao && apt.size !== "small" &&
+      haversineNM(BASE.lat, BASE.lon, apt.lat, apt.lon) <= DIVERT.alternateMaxDistNM
   )
 );
 
@@ -82,9 +86,9 @@ export function updateFlightPlan(state, route) {
   return state.plan;
 }
 
-/** O plano passa por Brasília (destino final ou escala)? */
-function planIncludesSBBR(plan) {
-  return plan.destination === SBBR.icao || plan.stops.includes(SBBR.icao);
+/** O plano passa pela base (destino final ou escala)? */
+function planIncludesBase(plan) {
+  return plan.destination === BASE.icao || plan.stops.includes(BASE.icao);
 }
 
 /**
@@ -97,11 +101,11 @@ export function detectDivert(state, sample) {
   const plan = state.plan;
   if (!plan) return resetConfirm(state);
 
-  rememberSBBRApproach(state, sample);
+  rememberBaseApproach(state, sample);
 
-  const candidate = plan.destination === SBBR.icao && plan.origin !== SBBR.icao
-    ? divertFromSBBR(state, sample, plan)
-    : divertToSBBR(state, sample, plan);
+  const candidate = plan.destination === BASE.icao && plan.origin !== BASE.icao
+    ? divertFromBase(state, sample, plan)
+    : divertToBase(state, sample, plan);
 
   if (!candidate) return resetConfirm(state);
   state.divertConfirm = (state.divertConfirm || 0) + 1;
@@ -116,40 +120,40 @@ function resetConfirm(state) {
   return null;
 }
 
-/** Guarda o ponto mais próximo de SBBR enquanto o avião estava baixo na aproximação. */
-function rememberSBBRApproach(state, sample) {
-  const inApproach = sample.distSBBR <= DIVERT.approachMaxDistNM && sample.alt <= DIVERT.approachMaxAltFt;
+/** Guarda o ponto mais próximo da base enquanto o avião estava baixo na aproximação. */
+function rememberBaseApproach(state, sample) {
+  const inApproach = sample.distBase <= DIVERT.approachMaxDistNM && sample.alt <= DIVERT.approachMaxAltFt;
   if (!inApproach) return;
-  if (!state.sbbrApproach || sample.distSBBR < state.sbbrApproach.minDistNM) {
-    state.sbbrApproach = { minDistNM: sample.distSBBR, alt: sample.alt };
+  if (!state.baseApproach || sample.distBase < state.baseApproach.minDistNM) {
+    state.baseApproach = { minDistNM: sample.distBase, alt: sample.alt };
   }
 }
 
 // ---------------------------------------------------------------------------
-// DE SBBR: plano era Brasília, chegou à aproximação e foi embora
+// DA BASE: plano era a base, chegou à aproximação e foi embora
 // ---------------------------------------------------------------------------
-function divertFromSBBR(state, sample, plan) {
-  const approach = state.sbbrApproach;
+function divertFromBase(state, sample, plan) {
+  const approach = state.baseApproach;
   if (!approach || sample.track == null) return null;
   if (state.history.some((p) => p.isGround)) return null; // pousou
 
-  const extraNM = sample.distSBBR - approach.minDistNM;
+  const extraNM = sample.distBase - approach.minDistNM;
   if (extraNM < DIVERT.departMinExtraNM) return null;
   if (countOutboundSteps(state.history) < DIVERT.minOutboundSteps) return null;
 
-  const brgToSBBR = bearingDeg(sample.lat, sample.lon, SBBR.lat, SBBR.lon);
-  if (angleDiff(sample.track, brgToSBBR) < DIVERT.awayFromSBBRMinDeg) return null;
+  const brgToBase = bearingDeg(sample.lat, sample.lon, BASE.lat, BASE.lon);
+  if (angleDiff(sample.track, brgToBase) < DIVERT.awayFromBaseMinDeg) return null;
 
   const target = nearestAlternateAhead(sample, plan);
   if (!target) return null;
 
   return {
-    direction: DivertDirection.FROM_SBBR,
+    direction: DivertDirection.FROM_BASE,
     target: target.airport.icao,
     targetCity: target.airport.city || target.airport.icao,
     plannedDest: plan.destination,
     reason:
-      `Plano de voo para SBBR: chegou a ${approach.minDistNM.toFixed(0)} NM de Brasília a ${Math.round(approach.alt)} ft ` +
+      `Plano de voo para ${BASE.icao}: chegou a ${approach.minDistNM.toFixed(0)} NM de ${BASE.city} a ${Math.round(approach.alt)} ft ` +
       `e se afastou ${extraNM.toFixed(0)} NM, proa ${Math.round(sample.track)}° direto para ` +
       `${target.airport.icao} (${target.airport.city || ""}, ${target.distNM.toFixed(0)} NM).`
   };
@@ -158,7 +162,7 @@ function divertFromSBBR(state, sample, plan) {
 function countOutboundSteps(hist) {
   let steps = 0;
   for (let i = hist.length - 1; i >= 1; i--) {
-    if (hist[i].distSBBR > hist[i - 1].distSBBR + 0.1) steps += 1;
+    if (hist[i].distBase > hist[i - 1].distBase + 0.1) steps += 1;
     else break;
   }
   return steps;
@@ -183,19 +187,19 @@ function nearestAlternateAhead(sample, plan) {
 }
 
 // ---------------------------------------------------------------------------
-// PARA SBBR: plano era outro destino e está descendo para pousar em Brasília
+// PARA A BASE: plano era outro destino e está descendo para pousar na base
 // ---------------------------------------------------------------------------
-function divertToSBBR(state, sample, plan) {
-  if (plan.origin === SBBR.icao || planIncludesSBBR(plan)) return null;
+function divertToBase(state, sample, plan) {
+  if (plan.origin === BASE.icao || planIncludesBase(plan)) return null;
   if (sample.track == null) return null;
 
   const planned = AIRPORTS_LOOKUP[plan.destination];
   let evidence;
   if (planned) {
-    const planDistNM = haversineNM(SBBR.lat, SBBR.lon, planned.lat, planned.lon);
-    if (planDistNM < DIVERT.planMinDistFromSBBRNM) return null;
-    if (!inSBBRTerminalDescent(sample)) return null;
-    // Destino perto (ex.: Goiânia): a chegada passa pela região de Brasília,
+    const planDistNM = haversineNM(BASE.lat, BASE.lon, planned.lat, planned.lon);
+    if (planDistNM < DIVERT.planMinDistFromBaseNM) return null;
+    if (!inBaseTerminalDescent(sample)) return null;
+    // Destino perto (ex.: Goiânia para Brasília): a chegada passa pela região da base,
     // então só conta se o avião abandonou claramente a rota planejada.
     evidence = divergenceFromPlan(state.history, sample, planned);
     if (!evidence && planDistNM >= DIVERT.farPlanNM && inFarPlanDescent(sample)) {
@@ -203,41 +207,41 @@ function divertToSBBR(state, sample, plan) {
     }
     if (!evidence) return null;
   } else {
-    // Sem coordenadas do destino: só aceita se já estiver na final de uma pista de SBBR
-    if (!onSBBRFinal(sample)) return null;
-    evidence = "já na final de uma pista de Brasília";
+    // Sem coordenadas do destino: só aceita se já estiver na final de uma pista da base
+    if (!onBaseFinal(sample)) return null;
+    evidence = `já na final de uma pista de ${BASE.city}`;
   }
 
   return {
-    direction: DivertDirection.TO_SBBR,
-    target: SBBR.icao,
-    targetCity: SBBR.city,
+    direction: DivertDirection.TO_BASE,
+    target: BASE.icao,
+    targetCity: BASE.city,
     plannedDest: plan.destination,
     reason:
       `Plano de voo para ${plan.destination}${planned?.city ? ` (${planned.city})` : ""}, mas está descendo para pousar ` +
-      `em Brasília: ${sample.distSBBR.toFixed(1)} NM de SBBR a ${Math.round(sample.alt)} ft, ${evidence}.`
+      `em ${BASE.city}: ${sample.distBase.toFixed(1)} NM de ${BASE.icao} a ${Math.round(sample.alt)} ft, ${evidence}.`
   };
 }
 
-function inSBBRTerminalDescent(sample) {
-  const brgToSBBR = bearingDeg(sample.lat, sample.lon, SBBR.lat, SBBR.lon);
+function inBaseTerminalDescent(sample) {
+  const brgToBase = bearingDeg(sample.lat, sample.lon, BASE.lat, BASE.lon);
   const descending = sample.vrate <= DIVERT.descentFpm || sample.alt <= DIVERT.approachLevelAltFt;
-  const headingIn = angleDiff(sample.track, brgToSBBR) <= DIVERT.headingToSBBRMaxDeg || onSBBRFinal(sample);
-  return sample.distSBBR <= DIVERT.terminalMaxDistNM &&
+  const headingIn = angleDiff(sample.track, brgToBase) <= DIVERT.headingToBaseMaxDeg || onBaseFinal(sample);
+  return sample.distBase <= DIVERT.terminalMaxDistNM &&
     sample.alt <= DIVERT.terminalMaxAltFt &&
-    (descending || onSBBRFinal(sample)) &&
+    (descending || onBaseFinal(sample)) &&
     headingIn;
 }
 
 function inFarPlanDescent(sample) {
-  return sample.distSBBR <= DIVERT.farTerminalMaxDistNM && sample.alt <= DIVERT.farTerminalMaxAltFt;
+  return sample.distBase <= DIVERT.farTerminalMaxDistNM && sample.alt <= DIVERT.farTerminalMaxAltFt;
 }
 
-function onSBBRFinal(sample) {
-  return sample.distSBBR <= DIVERT.finalMaxDistNM &&
+function onBaseFinal(sample) {
+  return sample.distBase <= DIVERT.finalMaxDistNM &&
     sample.alt <= DIVERT.finalMaxAltFt &&
-    isAlignedWithSBBRRunways(sample.track) &&
-    isOnSBBRRunwayAxis(sample.lat, sample.lon, sample.distSBBR);
+    isAlignedWithBaseRunways(sample.track) &&
+    isOnBaseRunwayAxis(sample.lat, sample.lon, sample.distBase);
 }
 
 /** Texto da evidência de que abandonou o destino planejado, ou null. */

@@ -16,6 +16,7 @@ from backend.config import APK_FILENAME, APK_MIME_TYPE, FILE_CHUNK_BYTES, SERVIC
 from backend.domain.atc_stations import DEFAULT_STATION_ID
 from backend.infra.limits import StreamSlots
 from backend.infra.log import log_error
+from backend.domain.airports import DEFAULT_BASE, parse_metar_stations
 from backend.services.adsb_service import AdsbService
 from backend.services.apk_service import ApkService
 from backend.services.atc_service import AtcService, safe_audio_content_type
@@ -63,7 +64,7 @@ class ApiController:
     # ---------- saúde ----------
     @staticmethod
     def health(req: "RadarRequestHandler") -> None:
-        req.send_json({"ok": True, "service": SERVICE_NAME, "airport": "SBBR"})
+        req.send_json({"ok": True, "service": SERVICE_NAME, "airport": DEFAULT_BASE})
 
     @staticmethod
     def health_head(req: "RadarRequestHandler") -> None:
@@ -71,10 +72,10 @@ class ApiController:
 
     # ---------- dados de voo ----------
     def list_aircraft(self, req: "RadarRequestHandler") -> None:
-        req.send_json(self.adsb.list_aircraft())
+        req.send_json(self.adsb.list_aircraft(req.query_param("base", DEFAULT_BASE)))
 
     def list_metars(self, req: "RadarRequestHandler") -> None:
-        req.send_json(self.metar.list_metars())
+        req.send_json(self.metar.list_metars(parse_metar_stations(req.query_param("ids", ""))))
 
     def find_routes(self, req: "RadarRequestHandler") -> None:
         try:

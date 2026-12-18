@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070b14" />
-  <meta name="description" content="Radar ao vivo de monitoramento e alerta para órbitas de espera e arremetidas em Brasília (SBBR) via ADS-B e METAR." />
-  <title>Flight on time — Alerta SBBR</title>
+  <meta name="description" content="Radar ao vivo de monitoramento e alerta para órbitas de espera, arremetidas e alternados nos aeroportos do Brasil (favorito: Brasília) via ADS-B e METAR." />
+  <title>Flight on time — Radar de Alternados</title>
   <link rel="icon" type="image/svg+xml" href="/icon.svg?v=2" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <!-- Página de Carregamento Inicial (Splash / Boot Screen Radar SBBR) -->
+  <!-- Tela de boas-vindas: carrega o sistema e abre a escolha da base -->
   <div id="initialLoader" class="initial-loader" role="status" aria-live="polite" aria-label="Carregando radar Flight on time">
     <div class="loader-grid-bg" aria-hidden="true"></div>
     <div class="loader-card">
@@ -53,9 +53,9 @@
       </div>
 
       <div class="loader-brand">
-        <div class="loader-kicker">ATC • RADAR TMA BRASÍLIA</div>
-        <h2 class="loader-title">Flight on time <span class="icao-pill">SBBR</span></h2>
-        <p class="loader-subtitle">Monitoramento TMA Brasília • Órbitas, Arremetidas e Alternados</p>
+        <div class="loader-kicker">BEM-VINDO • RADAR TMA <span data-base-city-upper>BRASÍLIA</span></div>
+        <h2 class="loader-title">Flight on time <span class="icao-pill"><span data-base-icao>SBBR</span></span></h2>
+        <p class="loader-subtitle">Monitoramento TMA <span data-base-city>Brasília</span> • Órbitas, Arremetidas e Alternados</p>
       </div>
 
       <div class="loader-progress-wrap">
@@ -71,7 +71,7 @@
       <div class="loader-steps" aria-label="Etapas de inicialização">
         <div id="step-map" class="loader-step active">
           <span class="step-dot"></span>
-          <span class="step-label">Motor cartográfico &amp; anéis TMA SBBR</span>
+          <span class="step-label">Motor cartográfico &amp; anéis TMA <span data-base-icao>SBBR</span></span>
           <span class="step-badge">ATIVO</span>
         </div>
         <div id="step-adsb" class="loader-step pending">
@@ -81,10 +81,27 @@
         </div>
         <div id="step-metar" class="loader-step pending">
           <span class="step-dot"></span>
-          <span class="step-label">Boletins METAR (SBBR, SBGO, SBCF, SBUL, SBPJ)</span>
+          <span class="step-label">Boletins METAR (<span data-base-metar>SBBR, SBGO, SBCF, SBUL, SBPJ</span>)</span>
           <span class="step-badge">AGUARDANDO</span>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Escolha da base: abre ao fim do carregamento e pelo botão do cabeçalho -->
+  <div id="basePicker" class="base-picker hidden" role="dialog" aria-modal="true" aria-labelledby="basePickerTitle">
+    <div class="base-picker-card">
+      <div class="base-picker-head">
+        <div>
+          <div class="loader-kicker">SISTEMA PRONTO</div>
+          <h2 id="basePickerTitle">Qual base você vai acompanhar?</h2>
+          <p class="base-picker-sub">Radar, METAR e alertas seguem o aeroporto escolhido. Toque na ★ para favoritar.</p>
+        </div>
+        <button id="basePickerClose" class="base-picker-close hidden" type="button" aria-label="Fechar sem trocar">✕</button>
+      </div>
+      <input id="basePickerSearch" class="base-picker-search" type="search" placeholder="Buscar cidade, ICAO ou IATA (ex.: Recife, SBGR, CGH)" autocomplete="off" aria-label="Buscar aeroporto" />
+      <div id="basePickerList" class="base-picker-list" role="listbox" aria-labelledby="basePickerTitle"></div>
+      <button id="basePickerContinue" class="btn btn-primary base-picker-continue" type="button">Acompanhar <span data-base-icao>SBBR</span></button>
     </div>
   </div>
 
@@ -97,8 +114,8 @@
           <img src="/icon.svg?v=2" alt="Flight on time" class="brand-logo-img" />
         </div>
         <div class="brand-text">
-          <h1>Flight on time <span class="icao-pill">SBBR</span></h1>
-          <p class="subtitle">Monitoramento TMA Brasília • Órbitas, Arremetidas e Alternados (ADS-B + METAR)</p>
+          <h1>Flight on time <button id="btnChangeBase" class="icao-pill base-switch" type="button" title="Trocar o aeroporto acompanhado" aria-haspopup="dialog"><span data-base-icao>SBBR</span> <span aria-hidden="true">▾</span></button></h1>
+          <p class="subtitle">Monitoramento TMA <span data-base-city>Brasília</span> • Órbitas, Arremetidas e Alternados (ADS-B + METAR)</p>
         </div>
       </div>
 
@@ -121,14 +138,14 @@
 
         <div class="stat-chip">
           <div>
-            <span class="stat-label">Pista Ativa SBBR</span>
+            <span class="stat-label">Pista Ativa <span data-base-icao>SBBR</span></span>
             <strong class="stat-value cyan" id="activeRunway">11L / 11R</strong>
           </div>
         </div>
 
         <div class="stat-chip">
           <div>
-            <span class="stat-label">Risco Meteo TMA SBBR</span>
+            <span class="stat-label">Risco Meteo TMA <span data-base-icao>SBBR</span></span>
             <strong class="stat-value badge-risk-low" id="meteoRisk">BAIXO</strong>
           </div>
         </div>
@@ -146,7 +163,7 @@
           <span id="btnPushLabel">Notificações Push</span>
         </button>
 
-        <button id="btnSim" class="btn btn-warning" type="button" title="Simular cenário real de tempestade em SBBR com órbitas, arremetidas e alternados">
+        <button id="btnSim" class="btn btn-warning" type="button" title="Simular cenário real de tempestade na base com órbitas, arremetidas e alternados">
           <span class="btn-icon">⚡</span>
           <span id="btnSimLabel">Simular Alertas</span>
         </button>
@@ -171,7 +188,7 @@
     <section class="metar-bar" aria-label="Boletins meteorológicos METAR">
       <div class="metar-title">METAR AO VIVO</div>
       <div class="metar-scroll" id="metarStrip">
-        <div class="metar-pill">Carregando boletins SBBR, SBGO, SBCF, SBUL, SBPJ...</div>
+        <div class="metar-pill">Carregando boletins <span data-base-metar>SBBR, SBGO, SBCF, SBUL, SBPJ</span>...</div>
       </div>
       <div class="last-update" id="lastUpdateLabel">Atualizando...</div>
     </section>
@@ -180,7 +197,7 @@
     <div id="criticalBanner" class="critical-banner hidden" role="alert">
       <div class="critical-banner-left">
         <span class="critical-pulse">⚠ ALERTA OPERACIONAL</span>
-        <strong id="criticalBannerTitle">Evento operacional detectado em SBBR</strong>
+        <strong id="criticalBannerTitle">Evento operacional detectado em <span data-base-icao>SBBR</span></strong>
         <span id="criticalBannerDetail"></span>
       </div>
       <div class="critical-banner-actions">
@@ -192,7 +209,7 @@
     <!-- Área Principal: Mapa Radar + Painel Lateral -->
     <main class="main-grid">
       <!-- Mapa Radar Interativo -->
-      <section class="radar-panel" aria-label="Mapa Radar TMA Brasília">
+      <section class="radar-panel" aria-label="Mapa Radar TMA">
         <div id="map" class="radar-map"></div>
         <canvas id="fallbackRadarCanvas" class="fallback-canvas hidden"></canvas>
 
@@ -201,8 +218,8 @@
           <div class="legend-title">Legenda Radar</div>
           <div class="legend-item"><span class="swatch swatch-goaround"></span> Arremetida (Go-Around)</div>
           <div class="legend-item"><span class="swatch swatch-holding"></span> Em Órbita / Espera</div>
-          <div class="legend-item"><span class="swatch swatch-divert-from"></span> Alternou de SBBR</div>
-          <div class="legend-item"><span class="swatch swatch-divert-to"></span> Alternou para SBBR</div>
+          <div class="legend-item"><span class="swatch swatch-divert-from"></span> Alternou de <span data-base-icao>SBBR</span></div>
+          <div class="legend-item"><span class="swatch swatch-divert-to"></span> Alternou para <span data-base-icao>SBBR</span></div>
           <div class="legend-item"><span class="swatch swatch-normal"></span> Tráfego Normal</div>
         </div>
 
@@ -226,7 +243,7 @@
             <option value="GA">Executiva / Geral</option>
           </select>
           <button id="btnMapLayer" class="map-pill-btn active" type="button">Mapa: Satélite Aviônico</button>
-          <button id="btnCenterSBBR" class="map-pill-btn" type="button">Centralizar SBBR</button>
+          <button id="btnCenterBase" class="map-pill-btn" type="button">Centralizar <span data-base-icao>SBBR</span></button>
           <button id="btnToggleRings" class="map-pill-btn active" type="button">Anéis 30/87/180 NM</button>
           <button id="btnToggleLabels" class="map-pill-btn active" type="button" title="Mostrar ou ocultar rótulos dos voos no mapa">Rótulos</button>
           <button id="btnToggleMode" class="map-pill-btn" type="button">Atualizar Agora</button>
@@ -314,7 +331,7 @@
         <!-- Aba 1: Alertas Ativos & Histórico -->
         <div id="tab-alerts" class="tab-content active">
           <div class="tab-toolbar">
-            <span class="toolbar-info" id="alertSummaryText">Monitorando órbitas, arremetidas e alternados em SBBR...</span>
+            <span class="toolbar-info" id="alertSummaryText">Monitorando órbitas, arremetidas e alternados em <span data-base-icao>SBBR</span>...</span>
             <button id="btnClearAlerts" class="btn btn-xs btn-ghost" type="button">Limpar Histórico</button>
           </div>
           <div class="alert-airline-filter-bar" aria-label="Filtrar alertas por companhia aérea">
@@ -338,7 +355,7 @@
             <div class="empty-state">
               <div class="empty-icon">📡</div>
               <h4>Nenhuma órbita ou arremetida detectada no momento</h4>
-              <p>O radar está analisando trajetórias e cabeceiras na TMA Brasília. Você também pode clicar em <strong>Simular Alertas</strong> para testar os alertas agora.</p>
+              <p>O radar está analisando trajetórias e cabeceiras na TMA <span data-base-city>Brasília</span>. Você também pode clicar em <strong>Simular Alertas</strong> para testar os alertas agora.</p>
             </div>
           </div>
         </div>
@@ -355,7 +372,7 @@
             <div class="filter-pills">
               <button class="pill-filter active" data-filter="all" type="button">Todos</button>
               <button class="pill-filter" data-filter="alert" type="button">Com Alerta</button>
-              <button class="pill-filter" data-filter="sbbr" type="button">Destino/TMA SBBR</button>
+              <button class="pill-filter" data-filter="base" type="button">Destino/TMA <span data-base-icao>SBBR</span></button>
               <button class="pill-filter" data-filter="commercial" type="button">Comerciais</button>
             </div>
             <div id="airlineQuickPills" class="airline-pills-row" aria-label="Filtro rápido por companhia aérea">
@@ -377,7 +394,7 @@
                   <th>Voo / Tipo</th>
                   <th>Rota / Status</th>
                   <th>Alt / Vel</th>
-                  <th>Dist BSB</th>
+                  <th>Dist <span data-base-icao>SBBR</span></th>
                   <th></th>
                 </tr>
               </thead>
@@ -462,7 +479,7 @@
                 <input type="checkbox" id="mapTabToggleRings" checked />
                 <span>
                   <strong>Anéis de Distância (30 / 87 / 180 NM)</strong>
-                  <small>Limites da TMA Brasília, zona de órbita e cones das pistas 11L/11R.</small>
+                  <small>Limites da TMA, zona de órbita e cones das pistas da base.</small>
                 </span>
               </label>
               <label class="toggle-row">
@@ -472,8 +489,8 @@
                   <small>Identificação compacta ao lado das aeronaves no mapa radar.</small>
                 </span>
               </label>
-              <button id="btnMapTabCenterSBBR" class="btn btn-sm btn-ghost" type="button">
-                🎯 Centralizar em SBBR
+              <button id="btnMapTabCenterBase" class="btn btn-sm btn-ghost" type="button">
+                🎯 Centralizar em <span data-base-icao>SBBR</span>
               </button>
             </div>
           </div>
@@ -644,7 +661,7 @@
               <label class="toggle-row">
                 <input type="checkbox" id="ruleGoAround" checked />
                 <span>
-                  <strong>Arremetida em SBBR (Go-Around)</strong>
+                  <strong>Arremetida na base (Go-Around)</strong>
                   <small>Aeronave alinhada às pistas 11L/R ou 29L/R abaixo de 2.300 ft AGL que inicia subida rápida.</small>
                 </span>
               </label>
@@ -652,8 +669,8 @@
               <label class="toggle-row">
                 <input type="checkbox" id="ruleHolding" checked />
                 <span>
-                  <strong>Órbita de Espera (Holding TMA SBBR)</strong>
-                  <small>Giro líquido ≥ 300° no mesmo sentido em circuito fechado entre os anéis de 30 e 87 NM de Brasília (exclui terminal/voos normais de SBGO).</small>
+                  <strong>Órbita de Espera (Holding na TMA da base)</strong>
+                  <small>Giro líquido ≥ 300° no mesmo sentido em circuito fechado entre os anéis de 30 e 87 NM da base (exclui o tráfego normal de aeroportos vizinhos, como Goiânia para Brasília).</small>
                 </span>
               </label>
 
@@ -661,7 +678,7 @@
                 <input type="checkbox" id="ruleDivert" checked />
                 <span>
                   <strong>Alternados (mudança de rota confirmada)</strong>
-                  <small>Só alerta quando o voo contraria o plano de voo conhecido: ia para SBBR, chegou à aproximação e seguiu para outro aeroporto; ou ia para outro destino e desce para pousar em SBBR. Voos sem rota conhecida, escalas e voos seguindo o plano (ex.: para Goiânia) não geram alerta.</small>
+                  <small>Só alerta quando o voo contraria o plano de voo conhecido: ia para a base, chegou à aproximação e seguiu para outro aeroporto; ou ia para outro destino e desce para pousar na base. Voos sem rota conhecida, escalas e voos seguindo o plano (ex.: para Goiânia) não geram alerta.</small>
                 </span>
               </label>
             </div>

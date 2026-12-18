@@ -2,7 +2,7 @@
  * Leitura das aeronaves: primeiro pelo servidor (/api/adsb), depois direto pelo navegador.
  */
 
-import { SBBR } from "../config/airports.js";
+import { BASE } from "../config/base-airport.js";
 import { GROUND } from "../utils/format.js";
 import { getJson, getJsonIfOk } from "./http.js";
 
@@ -13,16 +13,21 @@ const FPM_PER_MS = 196.8504;
 
 // Fontes com CORS liberado, consultadas quando o servidor não responde
 const DIRECT_SOURCES = [
-  { name: "adsb.lol", url: `https://api.adsb.lol/v2/point/${SBBR.lat}/${SBBR.lon}/${MONITOR_RADIUS_NM}` },
-  { name: "airplanes.live", url: `https://api.airplanes.live/v2/point/${SBBR.lat}/${SBBR.lon}/${MONITOR_RADIUS_NM}` }
+  { name: "adsb.lol", url: `https://api.adsb.lol/v2/point/${BASE.lat}/${BASE.lon}/${MONITOR_RADIUS_NM}` },
+  { name: "airplanes.live", url: `https://api.airplanes.live/v2/point/${BASE.lat}/${BASE.lon}/${MONITOR_RADIUS_NM}` }
 ];
-const OPENSKY_URL = "https://opensky-network.org/api/states/all?lamin=-20.5&lomin=-53.0&lamax=-11.2&lomax=-42.8";
+/** Retângulo de ~250 NM ao redor da base (graus de longitude encolhem com a latitude). */
+const LAT_SPAN_DEG = MONITOR_RADIUS_NM / 60;
+const LON_SPAN_DEG = LAT_SPAN_DEG / Math.cos((BASE.lat * Math.PI) / 180);
+const OPENSKY_URL = "https://opensky-network.org/api/states/all" +
+  `?lamin=${(BASE.lat - LAT_SPAN_DEG).toFixed(2)}&lomin=${(BASE.lon - LON_SPAN_DEG).toFixed(2)}` +
+  `&lamax=${(BASE.lat + LAT_SPAN_DEG).toFixed(2)}&lomax=${(BASE.lon + LON_SPAN_DEG).toFixed(2)}`;
 
 /**
  * @returns {Promise<{aircraft: object[], sourceLabel: string}>}
  */
 export async function fetchAircraft() {
-  const proxy = await getJson("/api/adsb", { cache: "no-store" });
+  const proxy = await getJson(`/api/adsb?base=${BASE.icao}`, { cache: "no-store" });
   if (proxy.ok && Array.isArray(proxy.ac)) {
     return { aircraft: proxy.ac, sourceLabel: `ADS-B Ao Vivo (${proxy.source})` };
   }

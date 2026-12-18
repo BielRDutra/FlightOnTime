@@ -1,25 +1,61 @@
 package br.com.bsbalternados.radar.config
 
-/** Aeroporto de referência do radar: Brasília (SBBR). */
-object Sbbr {
-    const val LAT = -15.8711
-    const val LON = -47.9186
+import kotlin.math.cos
+import kotlin.math.roundToLong
 
-    /** Raio de busca das fontes ADS-B que aceitam ponto + distância. */
-    const val RADIUS_NM = 250
-}
+/**
+ * Área monitorada ao redor da base: centro e raio (fontes que aceitam ponto +
+ * distância) e o retângulo equivalente (fontes que aceitam coordenadas).
+ */
+data class MonitorArea(
+    val icao: String,
+    val lat: Double,
+    val lon: Double,
+    val radiusNm: Int,
+    val north: Double,
+    val south: Double,
+    val west: Double,
+    val east: Double
+) {
+    companion object {
+        const val DEFAULT_BASE = "SBBR"
+        const val RADIUS_NM = 250
+        private const val NM_PER_DEGREE = 60.0
 
-/** Área monitorada (usada pelas fontes que aceitam retângulo de coordenadas). */
-object MonitorBounds {
-    const val NORTH = -9.5
-    const val SOUTH = -21.5
-    const val WEST = -54.5
-    const val EAST = -42.0
+        /** Brasília mantém o centro e o retângulo usados desde a primeira versão. */
+        private val BRASILIA = MonitorArea(DEFAULT_BASE, -15.8711, -47.9186, RADIUS_NM, -9.5, -21.5, -54.5, -42.0)
+
+        /** Área da base pedida; código desconhecido ou vazio volta para Brasília. */
+        fun forBase(icao: String?): MonitorArea {
+            val code = icao?.trim()?.uppercase().orEmpty()
+            val airport = AirportCatalog.find(code)
+            if (code == DEFAULT_BASE || airport == null) return BRASILIA
+            val latSpan = RADIUS_NM / NM_PER_DEGREE
+            val lonSpan = latSpan / cos(Math.toRadians(airport.lat))
+            return MonitorArea(
+                code, airport.lat, airport.lon, RADIUS_NM,
+                north = round2(airport.lat + latSpan),
+                south = round2(airport.lat - latSpan),
+                west = round2(airport.lon - lonSpan),
+                east = round2(airport.lon + lonSpan)
+            )
+        }
+
+        private fun round2(value: Double): Double = (value * 100).roundToLong() / 100.0
+    }
 }
 
 object Airports {
-    /** Aeroportos com METAR exibido no app. */
+    /** METAR de Brasília e alternados, usados quando o app não pede estações. */
     val METAR_STATIONS = listOf("SBBR", "SBGO", "SBCF", "SBUL", "SBPJ")
+    private const val MAX_METAR_STATIONS = 8
+    private val ICAO_RE = Regex("^[A-Z]{4}$")
+
+    /** Estações pedidas ("SBGR,SBSP"): só códigos ICAO, sem repetir, no máximo 8. */
+    fun parseMetarStations(raw: String?): List<String> {
+        val codes = raw.orEmpty().uppercase().split(",").map { it.trim() }.filter { ICAO_RE.matches(it) }.distinct()
+        return codes.take(MAX_METAR_STATIONS).ifEmpty { METAR_STATIONS }
+    }
 
     private val IATA_TO_ICAO: Map<String, String> = mapOf(
         "BSB" to "SBBR", "GYN" to "SBGO", "CNF" to "SBCF", "PLU" to "SBBH", "UDI" to "SBUL",

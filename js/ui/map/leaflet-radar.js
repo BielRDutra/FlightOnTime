@@ -6,7 +6,8 @@
  */
 
 /* global L */
-import { AIRPORTS_LOOKUP, IATA_BY_ICAO, MONITORED_AIRPORTS, SBBR } from "../../config/airports.js";
+import { AIRPORTS_LOOKUP, IATA_BY_ICAO } from "../../config/airports.js";
+import { BASE, MONITORED_AIRPORTS } from "../../config/base-airport.js";
 import { getAlertMeta, isAlertStatus } from "../../config/alerts.js";
 import {
   APPROACH_CONE_HALF_ANGLE_DEG,
@@ -28,7 +29,7 @@ const CONE_COLOR = "#38bdf8";
 const Z_OFFSET = Object.freeze({ selected: 800, alert: 500, normal: 0 });
 const DEFAULT_ZOOM = 8;
 
-/** Rótulos aparecem perto de SBBR ou com zoom suficiente (sempre para selecionado, alerta e monitorado). */
+/** Rótulos aparecem perto da base ou com zoom suficiente (sempre para selecionado, alerta e monitorado). */
 const LABEL_RADIUS_NM = 45;
 const LABEL_MIN_ZOOM = 8;
 /** Pontos da trilha curta dos voos comuns. */
@@ -42,8 +43,8 @@ const RESIZE_DELAYS_MS = [150, 600];
 
 const RINGS = [
   { nm: RANGE_RINGS_NM.TMA, label: "30 NM • TMA", color: "#38bdf8", weight: 1.5, dash: "5 5", opacity: 0.72, cls: "" },
-  { nm: RANGE_RINGS_NM.SBGO, label: "87 NM • ÓRBITA", color: "#f59e0b", weight: 1.4, dash: "8 6", opacity: 0.55, cls: "amber" },
-  { nm: RANGE_RINGS_NM.SBUL, label: "180 NM", color: "#94a3b8", weight: 1.0, dash: "4 10", opacity: 0.28, cls: "" }
+  { nm: RANGE_RINGS_NM.HOLDING, label: "87 NM • ÓRBITA", color: "#f59e0b", weight: 1.4, dash: "8 6", opacity: 0.55, cls: "amber" },
+  { nm: RANGE_RINGS_NM.OUTER, label: "180 NM", color: "#94a3b8", weight: 1.0, dash: "4 10", opacity: 0.28, cls: "" }
 ];
 const RING_LABEL_BEARING_DEG = 45;
 
@@ -55,6 +56,9 @@ const RADIALS = [
   { deg: 270, text: "270°" }
 ];
 const RADIAL_LABEL_NM = 58;
+
+/** Só pistas com as duas cabeceiras medidas são desenhadas (sem chute de posição). */
+const hasThresholds = (rwy) => rwy.lat1 != null && rwy.lat2 != null;
 
 export class LeafletRadar {
   /**
@@ -70,7 +74,7 @@ export class LeafletRadar {
     this.onTilesFailed = onTilesFailed;
     this.container = document.getElementById(containerId);
     this.map = L.map(containerId, {
-      center: [SBBR.lat, SBBR.lon],
+      center: [BASE.lat, BASE.lon],
       zoom: DEFAULT_ZOOM,
       zoomControl: true,
       attributionControl: false,
@@ -91,16 +95,16 @@ export class LeafletRadar {
     this._bindCursorHud();
   }
 
-  /** Mostra radial e distância de SBBR sob o cursor. */
+  /** Mostra radial e distância da base sob o cursor. */
   _bindCursorHud() {
     const hud = document.getElementById("mapCursorHud");
     if (!hud) return;
     this.map.on("mousemove", (event) => {
       if (!event?.latlng) return;
       const { lat, lng } = event.latlng;
-      const dist = haversineNM(SBBR.lat, SBBR.lon, lat, lng);
-      const radial = String(Math.round(bearingDeg(SBBR.lat, SBBR.lon, lat, lng)) % 360).padStart(3, "0");
-      hud.textContent = `RDL ${radial}° • ${dist.toFixed(1)} NM SBBR`;
+      const dist = haversineNM(BASE.lat, BASE.lon, lat, lng);
+      const radial = String(Math.round(bearingDeg(BASE.lat, BASE.lon, lat, lng)) % 360).padStart(3, "0");
+      hud.textContent = `RDL ${radial}° • ${dist.toFixed(1)} NM ${BASE.icao}`;
       hud.classList.remove("hidden");
     });
     this.map.on("mouseout", () => hud.classList.add("hidden"));
@@ -147,12 +151,12 @@ export class LeafletRadar {
       RINGS.forEach((ring) => this._drawRing(ring));
       RADIALS.forEach((radial) => this._drawRadial(radial));
     }
-    SBBR.runways.forEach((rwy) => this._drawRunway(rwy));
+    BASE.runways.filter(hasThresholds).forEach((rwy) => this._drawRunway(rwy));
     MONITORED_AIRPORTS.forEach((apt) => this._drawAirportPin(apt));
   }
 
   _drawRing(ring) {
-    L.circle([SBBR.lat, SBBR.lon], {
+    L.circle([BASE.lat, BASE.lon], {
       radius: ring.nm * METERS_PER_NM,
       color: ring.color,
       weight: ring.weight,
@@ -162,18 +166,18 @@ export class LeafletRadar {
       interactive: false
     }).addTo(this.staticLayer);
 
-    this._addLabel(projectPoint(SBBR.lat, SBBR.lon, RING_LABEL_BEARING_DEG, ring.nm), `<div class="ring-label-pill ${ring.cls}">${ring.label}</div>`);
+    this._addLabel(projectPoint(BASE.lat, BASE.lon, RING_LABEL_BEARING_DEG, ring.nm), `<div class="ring-label-pill ${ring.cls}">${ring.label}</div>`);
   }
 
   _drawRadial({ deg, text }) {
-    L.polyline([projectPoint(SBBR.lat, SBBR.lon, deg, RANGE_RINGS_NM.TMA), projectPoint(SBBR.lat, SBBR.lon, deg, RANGE_RINGS_NM.SBGO)], {
+    L.polyline([projectPoint(BASE.lat, BASE.lon, deg, RANGE_RINGS_NM.TMA), projectPoint(BASE.lat, BASE.lon, deg, RANGE_RINGS_NM.HOLDING)], {
       color: CONE_COLOR,
       weight: 0.9,
       opacity: 0.22,
       dashArray: "3 7",
       interactive: false
     }).addTo(this.staticLayer);
-    this._addLabel(projectPoint(SBBR.lat, SBBR.lon, deg, RADIAL_LABEL_NM), `<div class="radial-deg-tag">${text}</div>`);
+    this._addLabel(projectPoint(BASE.lat, BASE.lon, deg, RADIAL_LABEL_NM), `<div class="radial-deg-tag">${text}</div>`);
   }
 
   _addLabel(latLon, html) {
@@ -213,8 +217,9 @@ export class LeafletRadar {
   }
 
   _drawAirportPin(apt) {
-    const isMain = apt.icao === SBBR.icao;
+    const isMain = apt.icao === BASE.icao;
     const iata = IATA_BY_ICAO[apt.icao] || apt.icao;
+    const city = apt.city ? ` (${apt.city})` : "";
     L.marker([apt.lat, apt.lon], {
       icon: L.divIcon({
         className: "airport-marker-wrap",
@@ -222,7 +227,7 @@ export class LeafletRadar {
         iconAnchor: [24, 9]
       })
     })
-      .bindTooltip(`${apt.icao} — ${apt.name}`)
+      .bindTooltip(escapeHtml(`${apt.icao} — ${apt.name}${city}`))
       .addTo(this.staticLayer);
   }
 
@@ -250,7 +255,7 @@ export class LeafletRadar {
       const isAlert = isAlertStatus(flight.statusType);
       const color = markerColor(flight, isSelected, isAlert);
       const highlighted = isSelected || isAlert;
-      const showLabel = labelsVisible && (highlighted || flight.distSBBR <= LABEL_RADIUS_NM || zoom >= LABEL_MIN_ZOOM);
+      const showLabel = labelsVisible && (highlighted || flight.distBase <= LABEL_RADIUS_NM || zoom >= LABEL_MIN_ZOOM);
 
       this._drawTrail(flight, isSelected, highlighted);
       if (isSelected || isAlert) this._drawHeadingVector(flight, color);

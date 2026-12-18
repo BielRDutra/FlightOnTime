@@ -5,6 +5,7 @@
  * ``renderRulesPanel`` e avisa cada alteração por ``onChange``.
  */
 
+import { aboveBase } from "../config/base-airport.js";
 import { byId, on, onClick } from "../utils/dom.js";
 
 const CHECKBOXES = Object.freeze({
@@ -18,7 +19,8 @@ const CHECKBOXES = Object.freeze({
 /** Controles deslizantes: chave da configuração e como exibir o valor. */
 const SLIDERS = Object.freeze({
   ruleVolume: { key: "volume", labelId: "volumeValueLabel", format: (v) => `${v}%` },
-  ruleGoAroundAlt: { key: "goAroundAlt", labelId: "goAroundAltLabel", format: (v) => `${v.toLocaleString("pt-BR")} ft` },
+  // O limite foi calibrado em Brasília: o rótulo mostra a mesma altura sobre a pista da base
+  ruleGoAroundAlt: { key: "goAroundAlt", labelId: "goAroundAltLabel", format: (v) => `${aboveBase(v).toLocaleString("pt-BR")} ft` },
   ruleHoldingAngle: { key: "holdingAngle", labelId: "holdingAngleLabel", format: (v) => `${v}°` },
   rulePollInterval: { key: "pollIntervalSec", labelId: "pollIntervalLabel", format: (v) => `${v} s` }
 });

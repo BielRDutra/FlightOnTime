@@ -3,6 +3,7 @@
  */
 
 import { AIRPORTS_LOOKUP } from "../config/airports.js";
+import { BASE } from "../config/base-airport.js";
 import { getAlertMeta, isAlertStatus } from "../config/alerts.js";
 import { byId, setHidden, setText } from "../utils/dom.js";
 import { escapeHtml, formatAlt, formatVerticalRate, orUnknown, UNKNOWN } from "../utils/format.js";
@@ -26,7 +27,7 @@ export function renderSelectedFlight(fl) {
 
   byId("selGrid").innerHTML = `
         <div class="sel-cell"><span>Rota</span><strong>${escapeHtml(fl.origin)} → ${escapeHtml(fl.destination)}</strong></div>
-        <div class="sel-cell"><span>Dist. SBBR</span><strong>${fl.distSBBR.toFixed(1)} NM</strong></div>
+        <div class="sel-cell"><span>Dist. ${BASE.icao}</span><strong>${fl.distBase.toFixed(1)} NM</strong></div>
         <div class="sel-cell"><span>Altitude</span><strong>${formatAlt(fl.alt)}</strong></div>
         <div class="sel-cell"><span>Veloc. / Proa</span><strong>${Math.round(fl.gs)} kt / ${fl.track != null ? Math.round(fl.track) + "°" : UNKNOWN}</strong></div>
         <div class="sel-cell"><span>Razão Vert.</span><strong>${formatVerticalRate(fl.vrate)}</strong></div>
@@ -56,7 +57,7 @@ function renderRouteProgress(fl) {
     if (total > 1) progress = Math.max(5, Math.min(98, Math.round((1 - remaining / total) * 100)));
     setText("selRouteSub", `${progress}% da rota • ${remaining.toFixed(0)} NM para ${destCode}`);
   } else {
-    setText("selRouteSub", `Distância de Brasília: ${fl.distSBBR.toFixed(1)} NM`);
+    setText("selRouteSub", `Distância de ${BASE.city}: ${fl.distBase.toFixed(1)} NM`);
   }
   const fill = byId("selProgressFill");
   if (fill) fill.style.width = `${progress}%`;
