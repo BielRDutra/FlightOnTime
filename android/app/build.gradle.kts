@@ -35,9 +35,9 @@ android {
     }
 }
 
-// Copia os arquivos do Web App da raiz do repositório para src/main/assets antes do build
+// Copia os arquivos do Web App (pasta public/ do repositório) para src/main/assets antes do build
 val syncWebAssets by tasks.registering(Copy::class) {
-    val webRoot = rootProject.projectDir.parentFile
+    val webRoot = rootProject.projectDir.parentFile.resolve("public")
     from(webRoot) {
         include(
             "index.html",

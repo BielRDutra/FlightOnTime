@@ -6,15 +6,9 @@ import org.json.JSONObject
 
 /**
  * Converte a resposta de cada fonte ADS-B para o formato único usado pelo Web App
- * (mesmo formato do backend Python): hex, flight, lat, lon, alt_baro, ...
+ * (mesmo formato do servidor no Cloudflare): hex, flight, lat, lon, alt_baro, ...
  */
 object AdsbNormalizers {
-    private const val FEET_PER_METER = 3.28084
-
-    /** m/s → nós, multiplicado por 10 (arredondado e dividido por 10 = 1 casa decimal). */
-    private const val KNOTS_X10_PER_MS = 19.4384
-    private const val FEET_PER_MINUTE_PER_MS = 196.8504
-
     // Posições no array de cada voo do feed FR24
     private object Fr24 {
         const val HEX = 0
@@ -33,21 +27,6 @@ object AdsbNormalizers {
         const val VERTICAL_RATE = 15
         const val CALLSIGN = 16
         const val MIN_FIELDS = 17
-    }
-
-    // Posições no vetor de estado da OpenSky
-    private object OpenSky {
-        const val HEX = 0
-        const val CALLSIGN = 1
-        const val LON = 5
-        const val LAT = 6
-        const val BARO_ALTITUDE_M = 7
-        const val ON_GROUND = 8
-        const val VELOCITY_MS = 9
-        const val TRACK = 10
-        const val VERTICAL_RATE_MS = 11
-        const val SQUAWK = 14
-        const val MIN_FIELDS = 12
     }
 
     fun fr24(raw: String): List<JSONObject> {
@@ -89,7 +68,7 @@ object AdsbNormalizers {
         return out
     }
 
-    /** Formato "v2" compartilhado por ADSB.lol, ADSB.fi e airplanes.live. */
+    /** Formato "v2" compartilhado por ADSB.lol e ADSB.fi. */
     fun adsbV2(raw: String, sourceName: String): List<JSONObject> {
         val body = JSONObject(raw)
         val list = body.optJSONArray("ac") ?: body.optJSONArray("aircraft") ?: JSONArray()
@@ -109,54 +88,14 @@ object AdsbNormalizers {
                     altGeom = item.optOrJsonNull("alt_geom"),
                     gs = item.optOrJsonNull("gs"),
                     track = item.optOrJsonNull("track"),
-                    baroRate = item.optOrJsonNull("baro_rate"),
+                    // adsb.fi manda só geom_rate em parte das aeronaves
+                    baroRate = if (item.isMissing("baro_rate")) item.optOrJsonNull("geom_rate") else item.opt("baro_rate"),
                     squawk = item.optOrJsonNull("squawk"),
                     registration = registration.orJsonNull(),
                     type = item.optString("t", "").trim().uppercase().orJsonNull(),
                     origin = JSONObject.NULL,
                     destination = JSONObject.NULL,
                     source = sourceName
-                )
-            )
-        }
-        return out
-    }
-
-    fun openSky(raw: String): List<JSONObject> {
-        val states = JSONObject(raw).optJSONArray("states") ?: JSONArray()
-        val out = mutableListOf<JSONObject>()
-        for (i in 0 until states.length()) {
-            val state = states.optJSONArray(i) ?: continue
-            if (state.length() < OpenSky.MIN_FIELDS || state.isNull(OpenSky.LON) || state.isNull(OpenSky.LAT)) continue
-
-            val baroMeters = state.optDoubleOrNull(OpenSky.BARO_ALTITUDE_M)
-            val velocityMs = state.optDoubleOrNull(OpenSky.VELOCITY_MS)
-            val trackDeg = state.optDoubleOrNull(OpenSky.TRACK)
-            val verticalRateMs = state.optDoubleOrNull(OpenSky.VERTICAL_RATE_MS)
-            val altBaro: Any = when {
-                state.optBoolean(OpenSky.ON_GROUND, false) -> "ground"
-                baroMeters != null -> Math.round(baroMeters * FEET_PER_METER)
-                else -> JSONObject.NULL
-            }
-            val hasSquawk = state.length() > OpenSky.SQUAWK && !state.isNull(OpenSky.SQUAWK)
-
-            out.add(
-                aircraftJson(
-                    hex = state.optString(OpenSky.HEX, "").trim().lowercase(),
-                    flight = state.optString(OpenSky.CALLSIGN, "").trim().uppercase(),
-                    lat = state.optDouble(OpenSky.LAT),
-                    lon = state.optDouble(OpenSky.LON),
-                    altBaro = altBaro,
-                    altGeom = JSONObject.NULL,
-                    gs = velocityMs?.let { Math.round(it * KNOTS_X10_PER_MS) / 10.0 } ?: JSONObject.NULL,
-                    track = trackDeg?.let { roundTo1Decimal(it) } ?: JSONObject.NULL,
-                    baroRate = verticalRateMs?.let { Math.round(it * FEET_PER_MINUTE_PER_MS) } ?: JSONObject.NULL,
-                    squawk = if (hasSquawk) state.optString(OpenSky.SQUAWK) else JSONObject.NULL,
-                    registration = JSONObject.NULL,
-                    type = JSONObject.NULL,
-                    origin = JSONObject.NULL,
-                    destination = JSONObject.NULL,
-                    source = AdsbSource.OPENSKY.label
                 )
             )
         }
@@ -200,11 +139,9 @@ object AdsbNormalizers {
 
     private fun roundTo1Decimal(value: Double): Double = Math.round(value * 10.0) / 10.0
 
-    private fun String.orJsonNull(): Any = ifEmpty { JSONObject.NULL }
-
     private fun JSONArray.cleanUpper(index: Int): String = optString(index, "").trim().uppercase()
 
-    private fun JSONArray.optDoubleOrNull(index: Int): Double? = if (isNull(index)) null else optDouble(index)
+    private fun String.orJsonNull(): Any = ifEmpty { JSONObject.NULL }
 
     private fun JSONObject.isMissing(key: String): Boolean = !has(key) || isNull(key)
 

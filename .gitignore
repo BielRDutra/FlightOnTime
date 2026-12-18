@@ -22,3 +22,8 @@ android/.idea/
 *.keystore
 *.jks
 keystore.properties
+
+# Node / Cloudflare
+node_modules/
+.wrangler/
+.dev.vars

@@ -5,6 +5,9 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** A API respondeu com status fora de 2xx. */
+class HttpStatusException(val status: Int) : IllegalStateException("HTTP $status")
+
 /** Resposta de streaming aberta; quem recebe deve fechar [body]. */
 data class StreamResponse(val contentType: String?, val body: InputStream)
 
@@ -14,8 +17,8 @@ object HttpClient {
 
     private const val MAX_RESPONSE_BYTES = 20 * 1024 * 1024
     private const val BUFFER_SIZE = 16 * 1024
-    private const val BROWSER_USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36"
+    /** Identifica o app de forma honesta junto às APIs abertas. */
+    private const val APP_USER_AGENT = "FlightOnTime-Android/1.0 (+https://github.com/BielRDutra/FlightOnTime)"
 
     /** GET que devolve o corpo como texto; lança exceção em status fora de 2xx. */
     fun getString(url: String, timeoutMs: Int = DEFAULT_TIMEOUT_MS): String {
@@ -23,10 +26,10 @@ object HttpClient {
             url,
             connectTimeoutMs = timeoutMs,
             readTimeoutMs = timeoutMs,
-            headers = mapOf("User-Agent" to BROWSER_USER_AGENT, "Accept" to "application/json")
+            headers = mapOf("User-Agent" to APP_USER_AGENT, "Accept" to "application/json")
         )
         try {
-            if (!conn.isSuccessful()) throw IllegalStateException("HTTP ${conn.responseCode}")
+            if (!conn.isSuccessful()) throw HttpStatusException(conn.responseCode)
             return conn.inputStream.use(::readBounded)
         } finally {
             conn.disconnect()

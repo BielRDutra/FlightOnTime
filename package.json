@@ -1,0 +1,16 @@
+{
+  "name": "flight-on-time",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Radar de órbitas, arremetidas e alternados (ADS-B + METAR) no Cloudflare Workers.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test worker/test/",
+    "catalog": "node tools/build-airport-catalog.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

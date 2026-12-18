@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="description" content="Radar ao vivo de monitoramento e alerta para órbitas de espera, arremetidas e alternados nos aeroportos do Brasil (favorito: Brasília) via ADS-B e METAR." />
+  <title>Flight on time — Radar de Alternados</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg?v=2" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Tela de boas-vindas: carrega o sistema e abre a escolha da base -->
+  <div id="initialLoader" class="initial-loader" role="status" aria-live="polite" aria-label="Carregando radar Flight on time">
+    <div class="loader-grid-bg" aria-hidden="true"></div>
+    <div class="loader-card">
+      <div class="loader-sylva-hero">
+        <div class="sylva-pill sylva-pill-loader">
+          <img src="/logo-sylva.png?v=2" decoding="async" alt="SYLVA — Tecnologia com Raiz" />
+        </div>
+      </div>
+
+      <div class="loader-radar-scope" aria-hidden="true">
+        <span class="loader-ring ring-outer"></span>
+        <span class="loader-ring ring-mid"></span>
+        <span class="loader-ring ring-inner"></span>
+        <span class="loader-axis loader-axis-h"></span>
+        <span class="loader-axis loader-axis-v"></span>
+        <div class="loader-runways">
+          <span class="loader-runway rwy-north"></span>
+          <span class="loader-runway rwy-south"></span>
+        </div>
+        <div class="loader-radar-sweep"></div>
+        <span class="loader-blip blip-1"></span>
+        <span class="loader-blip blip-2"></span>
+        <span class="loader-blip blip-3"></span>
+        <div class="loader-center-plane">
+          <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true">
+            <g transform="translate(32 32) rotate(44)">
+              <path d="M0,-24 C2.2,-21.5 3.4,-16.5 3.4,-9.8 L3.4,-4.8 L24,5.5 C24.8,6 24.8,7.4 24,8 L22,9 L3.4,2.8 L3.4,12.6 L10.6,17.8 C11.3,18.3 11.3,19.4 10.4,19.8 L8.8,20.5 L2.6,17.6 L1,21.5 L0,22.5 Z" fill="#bae6fd"/>
+              <path d="M0,-24 C-2.2,-21.5 -3.4,-16.5 -3.4,-9.8 L-3.4,-4.8 L-24,5.5 C-24.8,6 -24.8,7.4 -24,8 L-22,9 L-3.4,2.8 L-3.4,12.6 L-10.6,17.8 C-11.3,18.3 -11.3,19.4 -10.4,19.8 L-8.8,20.5 L-2.6,17.6 L-1,21.5 L0,22.5 Z" fill="#ffffff"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <div class="loader-brand">
+        <div class="loader-kicker">BEM-VINDO • RADAR TMA <span data-base-city-upper>BRASÍLIA</span></div>
+        <h2 class="loader-title">Flight on time <span class="icao-pill"><span data-base-icao>SBBR</span></span></h2>
+        <p class="loader-subtitle">Monitoramento TMA <span data-base-city>Brasília</span> • Órbitas, Arremetidas e Alternados</p>
+      </div>
+
+      <div class="loader-progress-wrap">
+        <div class="loader-progress-meta">
+          <span id="loaderStatusText" class="loader-status-text">Inicializando sistemas do radar...</span>
+          <strong id="loaderPercent" class="loader-percent">0%</strong>
+        </div>
+        <div class="loader-progress-track">
+          <div id="loaderProgressFill" class="loader-progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="loader-steps" aria-label="Etapas de inicialização">
+        <div id="step-map" class="loader-step active">
+          <span class="step-dot"></span>
+          <span class="step-label">Motor cartográfico &amp; anéis TMA <span data-base-icao>SBBR</span></span>
+          <span class="step-badge">ATIVO</span>
+        </div>
+        <div id="step-adsb" class="loader-step pending">
+          <span class="step-dot"></span>
+          <span class="step-label">Telemetria ADS-B em tempo real (250 NM)</span>
+          <span class="step-badge">AGUARDANDO</span>
+        </div>
+        <div id="step-metar" class="loader-step pending">
+          <span class="step-dot"></span>
+          <span class="step-label">Boletins METAR: <span data-base-metar>principais bases do Brasil</span></span>
+          <span class="step-badge">AGUARDANDO</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Escolha da base: abre ao fim do carregamento e pelo botão do cabeçalho -->
+  <div id="basePicker" class="base-picker hidden" role="dialog" aria-modal="true" aria-labelledby="basePickerTitle">
+    <div class="base-picker-card">
+      <div class="base-picker-head">
+        <div>
+          <div class="loader-kicker">SISTEMA PRONTO</div>
+          <h2 id="basePickerTitle">Qual base você vai acompanhar?</h2>
+          <p class="base-picker-sub">Radar, METAR e alertas seguem o aeroporto escolhido. Toque na ★ para favoritar.</p>
+        </div>
+        <button id="basePickerClose" class="base-picker-close hidden" type="button" aria-label="Fechar sem trocar">✕</button>
+      </div>
+      <input id="basePickerSearch" class="base-picker-search" type="search" placeholder="Buscar cidade, ICAO ou IATA (ex.: Recife, SBGR, CGH)" autocomplete="off" aria-label="Buscar aeroporto" />
+      <div id="basePickerList" class="base-picker-list" role="listbox" aria-labelledby="basePickerTitle"></div>
+      <button id="basePickerContinue" class="btn btn-primary base-picker-continue" type="button">Acompanhar <span data-base-icao>SBBR</span></button>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Cabeçalho ATC / CCO -->
+    <header class="topbar">
+      <div class="brand-area">
+        <div class="brand-logo" aria-hidden="true">
+          <span class="radar-ping"></span>
+          <img src="/icon.svg?v=2" alt="Flight on time" class="brand-logo-img" />
+        </div>
+        <div class="brand-text">
+          <h1>Flight on time <button id="btnChangeBase" class="icao-pill base-switch" type="button" title="Trocar o aeroporto acompanhado" aria-haspopup="dialog"><span data-base-icao>SBBR</span> <span aria-hidden="true">▾</span></button></h1>
+          <p class="subtitle">Monitoramento TMA <span data-base-city>Brasília</span> • Órbitas, Arremetidas e Alternados (ADS-B + METAR)</p>
+        </div>
+      </div>
+
+      <!-- Telemetria de Status -->
+      <div class="telemetry-strip">
+        <div class="stat-chip" id="sourceChip">
+          <span class="dot dot-live" id="sourceDot"></span>
+          <div>
+            <span class="stat-label">Fonte de Dados</span>
+            <strong class="stat-value" id="sourceStatus">Conectando...</strong>
+          </div>
+        </div>
+
+        <div class="stat-chip">
+          <div>
+            <span class="stat-label">Tráfego TMA / Raio</span>
+            <strong class="stat-value" id="trafficCount">0 voos</strong>
+          </div>
+        </div>
+
+        <div class="stat-chip">
+          <div>
+            <span class="stat-label">Pista Ativa <span data-base-icao>SBBR</span></span>
+            <strong class="stat-value cyan" id="activeRunway">11L / 11R</strong>
+          </div>
+        </div>
+
+        <div class="stat-chip">
+          <div>
+            <span class="stat-label">Risco Meteo TMA <span data-base-icao>SBBR</span></span>
+            <strong class="stat-value badge-risk-low" id="meteoRisk">BAIXO</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Botões de Ação Rápida -->
+      <div class="actions-area">
+        <button id="btnAudio" class="btn btn-outline" type="button" title="Ativar e testar alerta sonoro e voz em português">
+          <span class="btn-icon">🔊</span>
+          <span id="btnAudioLabel">Ativar / Testar Som &amp; Voz</span>
+        </button>
+
+        <button id="btnPush" class="btn btn-outline" type="button" title="Permitir notificações no navegador/celular">
+          <span class="btn-icon">🔔</span>
+          <span id="btnPushLabel">Notificações Push</span>
+        </button>
+
+        <button id="btnSim" class="btn btn-warning" type="button" title="Simular cenário real de tempestade na base com órbitas, arremetidas e alternados">
+          <span class="btn-icon">⚡</span>
+          <span id="btnSimLabel">Simular Alertas</span>
+        </button>
+
+        <button id="btnDownloadApk" class="btn btn-apk" type="button" title="Baixar aplicativo Android (.apk) pronto para instalar">
+          <span class="btn-icon">📱</span>
+          <span>Baixar APK</span>
+        </button>
+
+        <button id="btnSettings" class="btn btn-ghost" type="button" title="Abrir Regras e Filtros de Alerta">
+          <span class="btn-icon">⚙️</span>
+          <span>Filtros</span>
+        </button>
+      </div>
+
+      <div class="sylva-header-badge" title="SYLVA — Tecnologia com Raiz">
+        <img src="/logo-sylva.png?v=2" decoding="async" alt="SYLVA — Tecnologia com Raiz" />
+      </div>
+    </header>
+
+    <!-- Barra de METAR ao Vivo -->
+    <section class="metar-bar" aria-label="Boletins meteorológicos METAR">
+      <div class="metar-title">METAR AO VIVO <span id="metarCount" class="metar-count">BRASIL</span></div>
+      <div class="metar-scroll" id="metarStrip" tabindex="0" aria-label="METAR da base e das principais bases do Brasil (role para o lado)">
+        <div class="metar-pill">Carregando boletins: <span data-base-metar>principais bases do Brasil</span>...</div>
+      </div>
+      <div class="last-update" id="lastUpdateLabel">Atualizando...</div>
+    </section>
+
+    <!-- Banner de Alerta Crítico de Emergência -->
+    <div id="criticalBanner" class="critical-banner hidden" role="alert">
+      <div class="critical-banner-left">
+        <span class="critical-pulse">⚠ ALERTA OPERACIONAL</span>
+        <strong id="criticalBannerTitle">Evento operacional detectado em <span data-base-icao>SBBR</span></strong>
+        <span id="criticalBannerDetail"></span>
+      </div>
+      <div class="critical-banner-actions">
+        <button id="btnBannerFocus" class="btn btn-sm btn-light" type="button">Focar no Mapa</button>
+        <button id="btnBannerClose" class="btn btn-sm btn-ghost-light" type="button" aria-label="Fechar banner">✕</button>
+      </div>
+    </div>
+
+    <!-- Área Principal: Mapa Radar + Painel Lateral -->
+    <main class="main-grid">
+      <!-- Mapa Radar Interativo -->
+      <section class="radar-panel" aria-label="Mapa Radar TMA">
+        <div id="map" class="radar-map"></div>
+        <canvas id="fallbackRadarCanvas" class="fallback-canvas hidden"></canvas>
+
+        <!-- Legenda Flutuante no Mapa -->
+        <div class="map-legend">
+          <div class="legend-title">Legenda Radar</div>
+          <div class="legend-item"><span class="swatch swatch-goaround"></span> Arremetida (Go-Around)</div>
+          <div class="legend-item"><span class="swatch swatch-holding"></span> Em Órbita / Espera</div>
+          <div class="legend-item"><span class="swatch swatch-divert-from"></span> Alternou de <span data-base-icao>SBBR</span></div>
+          <div class="legend-item"><span class="swatch swatch-divert-to"></span> Alternou para <span data-base-icao>SBBR</span></div>
+          <div class="legend-item"><span class="swatch swatch-normal"></span> Tráfego Normal</div>
+        </div>
+
+        <div class="map-sylva-watermark" aria-hidden="true">
+          <div class="sylva-pill sylva-pill-map">
+            <img src="/logo-sylva.png?v=2" decoding="async" alt="SYLVA — Tecnologia com Raiz" />
+          </div>
+        </div>
+
+        <!-- Overlay de Controles do Mapa -->
+        <div class="map-controls-overlay">
+          <select id="mapAirlineSelect" class="map-pill-select" aria-label="Filtrar por companhia aérea" title="Filtrar voos no mapa e na lista por companhia aérea">
+            <option value="all">Cias: Todas</option>
+            <option value="LATAM">LATAM</option>
+            <option value="GOL">GOL</option>
+            <option value="AZUL">Azul</option>
+            <option value="VOEPASS">Voepass</option>
+            <option value="INTL">Internacionais</option>
+            <option value="CARGO">Cargueiros</option>
+            <option value="MIL">Militar / FAB</option>
+            <option value="GA">Executiva / Geral</option>
+          </select>
+          <button id="btnMapLayer" class="map-pill-btn active" type="button">Mapa: Satélite Aviônico</button>
+          <button id="btnCenterBase" class="map-pill-btn" type="button">Centralizar <span data-base-icao>SBBR</span></button>
+          <button id="btnToggleRings" class="map-pill-btn active" type="button">Anéis 30/87/180 NM</button>
+          <button id="btnToggleLabels" class="map-pill-btn active" type="button" title="Mostrar ou ocultar rótulos dos voos no mapa">Rótulos</button>
+          <button id="btnToggleMode" class="map-pill-btn" type="button">Atualizar Agora</button>
+        </div>
+
+        <div id="mapCursorHud" class="map-cursor-hud hidden" aria-hidden="true"></div>
+
+        <!-- Cartão de Voo Selecionado -->
+        <div id="selectedFlightCard" class="selected-flight-card hidden">
+          <div class="selected-header" id="selHeader">
+            <div>
+              <span class="selected-badge" id="selBadge">NORMAL</span>
+              <h3 id="selCallsign">—</h3>
+              <span class="selected-sub" id="selMeta">—</span>
+            </div>
+            <button id="btnCloseSelected" class="btn-icon-only" type="button" aria-label="Fechar detalhes">✕</button>
+          </div>
+          <div class="sel-body">
+            <div class="sel-route-banner" id="selRouteBanner">
+              <div class="sel-route-codes">
+                <strong id="selRouteOrigin">---</strong>
+                <span class="sel-plane-sep">✈</span>
+                <strong id="selRouteDest">---</strong>
+              </div>
+              <div class="sel-progress-track">
+                <div class="sel-progress-fill" id="selProgressFill" style="width:50%"></div>
+              </div>
+              <div class="sel-route-sub" id="selRouteSub">—</div>
+            </div>
+            <div class="selected-grid" id="selGrid"></div>
+            <p class="selected-reason" id="selReason"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Painel Lateral de Alertas, Tráfego, Torre e Regras -->
+      <aside class="side-panel">
+        <!-- Mini-Player Persistente da Torre (continua tocando ao trocar de aba) -->
+        <div id="atcBgBar" class="atc-bg-bar">
+          <div class="atc-bg-left">
+            <span class="atc-onair-dot" id="atcOnAirDot"></span>
+            <div class="atc-bg-meta">
+              <strong id="atcBgStation" class="hidden">BSB • 128.500 MHz</strong>
+              <select id="atcBgChannelSelect" class="atc-bg-select" aria-label="Selecionar frequência da Torre/ATC" title="Trocar frequência ATC diretamente">
+                <option value="BSB_1285">BSB • 128.500 MHz — Centro Brasília</option>
+                <option value="BSB_1340">BSB • 134.000 MHz — Brasília Setor</option>
+                <option value="SP_1349">SP • 134.900 MHz — APP SP Setor 1</option>
+                <option value="SP_13385">SP • 133.850 MHz — APP SP Setor 2</option>
+                <option value="SP_12905">SP • 129.050 MHz — Controle SP</option>
+                <option value="SP_12045">SP • 120.450 MHz — Controle SP 2</option>
+                <option value="CWB_1351">CWB • 135.100 MHz — Centro Curitiba</option>
+                <option value="VCP_13625">VCP • 136.250 MHz — Campinas Pátio</option>
+                <option value="CUSTOM_STREAM">STREAM • URL Externa / Live</option>
+              </select>
+              <small id="atcBgStatus">Áudio real VHF em segundo plano desligado</small>
+            </div>
+          </div>
+          <div class="atc-bg-controls">
+            <button id="btnAtcBgToggle" class="btn btn-xs btn-outline" type="button" title="Ligar/Pausar fonia real VHF em segundo plano">▶ Ouvir</button>
+            <button id="btnAtcBgNext" class="btn btn-xs btn-ghost" type="button" title="Próxima frequência ATC online">⏭</button>
+            <input id="atcBgVolume" type="range" min="0" max="100" value="70" class="atc-vol-slider" aria-label="Volume da Torre" title="Volume do rádio" />
+          </div>
+        </div>
+        <audio id="atcStreamAudio" preload="none" crossorigin="anonymous"></audio>
+        <div id="atcYtContainer" class="atc-yt-hidden" aria-hidden="true"></div>
+
+        <nav class="panel-tabs" role="tablist">
+          <button class="tab-btn active" data-tab="alerts" role="tab" aria-selected="true">
+            Alertas <span class="tab-badge" id="alertsBadge">0</span>
+          </button>
+          <button class="tab-btn" data-tab="flights" role="tab" aria-selected="false">
+            Voos <span class="tab-badge neutral" id="flightsBadge">0</span>
+          </button>
+          <button class="tab-btn" data-tab="map" role="tab" aria-selected="false">
+            Mapa
+          </button>
+          <button class="tab-btn" data-tab="atc" role="tab" aria-selected="false">
+            Torre <span class="tab-badge neutral" id="atcBadge">OFF</span>
+          </button>
+          <button class="tab-btn" data-tab="rules" role="tab" aria-selected="false">
+            Regras
+          </button>
+        </nav>
+
+        <!-- Aba 1: Alertas Ativos & Histórico -->
+        <div id="tab-alerts" class="tab-content active">
+          <div class="tab-toolbar">
+            <span class="toolbar-info" id="alertSummaryText">Monitorando órbitas, arremetidas e alternados em <span data-base-icao>SBBR</span>...</span>
+            <button id="btnClearAlerts" class="btn btn-xs btn-ghost" type="button">Limpar Histórico</button>
+          </div>
+          <div class="alert-airline-filter-bar" aria-label="Filtrar alertas por companhia aérea">
+            <div class="alert-airline-filter-head">
+              <span>Alertas por Cia:</span>
+              <small id="alertAirlineFilterStatus">Todas ativas</small>
+            </div>
+            <div id="alertAirlinePills" class="alert-airline-pills">
+              <button class="alert-airline-pill active" data-alert-airline="all" type="button">Todas</button>
+              <button class="alert-airline-pill" data-alert-airline="LATAM" type="button">LATAM</button>
+              <button class="alert-airline-pill" data-alert-airline="GOL" type="button">GOL</button>
+              <button class="alert-airline-pill" data-alert-airline="AZUL" type="button">Azul</button>
+              <button class="alert-airline-pill" data-alert-airline="VOEPASS" type="button">Voepass</button>
+              <button class="alert-airline-pill" data-alert-airline="INTL" type="button">Internac.</button>
+              <button class="alert-airline-pill" data-alert-airline="CARGO" type="button">Cargo</button>
+              <button class="alert-airline-pill" data-alert-airline="MIL" type="button">FAB</button>
+              <button class="alert-airline-pill" data-alert-airline="GA" type="button">Executiva</button>
+            </div>
+          </div>
+          <div id="alertsList" class="alerts-list">
+            <div class="empty-state">
+              <div class="empty-icon">📡</div>
+              <h4>Nenhuma órbita ou arremetida detectada no momento</h4>
+              <p>O radar está analisando trajetórias e cabeceiras na TMA <span data-base-city>Brasília</span>. Você também pode clicar em <strong>Simular Alertas</strong> para testar os alertas agora.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Aba 2: Voos na Região -->
+        <div id="tab-flights" class="tab-content">
+          <div class="tab-toolbar column">
+            <input
+              id="flightSearchInput"
+              type="search"
+              class="search-input"
+              placeholder="Filtrar por callsign, matrícula, rota ou status..."
+            />
+            <div class="filter-pills">
+              <button class="pill-filter active" data-filter="all" type="button">Todos</button>
+              <button class="pill-filter" data-filter="alert" type="button">Com Alerta</button>
+              <button class="pill-filter" data-filter="base" type="button">Destino/TMA <span data-base-icao>SBBR</span></button>
+              <button class="pill-filter" data-filter="commercial" type="button">Comerciais</button>
+            </div>
+            <div id="airlineQuickPills" class="airline-pills-row" aria-label="Filtro rápido por companhia aérea">
+              <button class="airline-pill active" data-airline="all" type="button">Todas</button>
+              <button class="airline-pill" data-airline="LATAM" type="button">LATAM</button>
+              <button class="airline-pill" data-airline="GOL" type="button">GOL</button>
+              <button class="airline-pill" data-airline="AZUL" type="button">Azul</button>
+              <button class="airline-pill" data-airline="VOEPASS" type="button">Voepass</button>
+              <button class="airline-pill" data-airline="INTL" type="button">Internac.</button>
+              <button class="airline-pill" data-airline="CARGO" type="button">Cargo</button>
+              <button class="airline-pill" data-airline="MIL" type="button">FAB</button>
+              <button class="airline-pill" data-airline="GA" type="button">Executiva</button>
+            </div>
+          </div>
+          <div class="flights-table-wrap">
+            <table class="flights-table">
+              <thead>
+                <tr>
+                  <th>Voo / Tipo</th>
+                  <th>Rota / Status</th>
+                  <th>Alt / Vel</th>
+                  <th>Dist <span data-base-icao>SBBR</span></th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="flightsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Aba 3: Seletor de Mapa & Relevo -->
+        <div id="tab-map" class="tab-content">
+          <div class="map-tab-container">
+            <div class="map-tab-header">
+              <h4>Tipo de Mapa &amp; Relevo</h4>
+              <span id="mapCurrentStyleName" class="map-active-pill">Satélite Aviônico</span>
+            </div>
+
+            <div class="map-style-grid" role="group" aria-label="Selecionar estilo do mapa e relevo">
+              <button type="button" class="map-style-card active" data-map-layer="satellite" aria-pressed="true">
+                <div class="map-style-preview preview-satellite">
+                  <span class="map-style-active-badge">ATIVO</span>
+                </div>
+                <div class="map-style-info">
+                  <strong>Satélite Aviônico</strong>
+                  <small>Imagem orbital + rótulos</small>
+                </div>
+              </button>
+
+              <button type="button" class="map-style-card" data-map-layer="relief" aria-pressed="false">
+                <div class="map-style-preview preview-relief">
+                  <span class="map-style-active-badge">ATIVO</span>
+                </div>
+                <div class="map-style-info">
+                  <strong>Relevo 3D</strong>
+                  <small>Sombreamento do terreno</small>
+                </div>
+              </button>
+
+              <button type="button" class="map-style-card" data-map-layer="topo" aria-pressed="false">
+                <div class="map-style-preview preview-topo">
+                  <span class="map-style-active-badge">ATIVO</span>
+                </div>
+                <div class="map-style-info">
+                  <strong>Relevo Curvas</strong>
+                  <small>Curvas de nível e picos</small>
+                </div>
+              </button>
+
+              <button type="button" class="map-style-card" data-map-layer="esriTopo" aria-pressed="false">
+                <div class="map-style-preview preview-esriTopo">
+                  <span class="map-style-active-badge">ATIVO</span>
+                </div>
+                <div class="map-style-info">
+                  <strong>Topográfico</strong>
+                  <small>Relevo, rios e vias</small>
+                </div>
+              </button>
+
+              <button type="button" class="map-style-card" data-map-layer="dark" aria-pressed="false">
+                <div class="map-style-preview preview-dark">
+                  <span class="map-style-active-badge">ATIVO</span>
+                </div>
+                <div class="map-style-info">
+                  <strong>ATC Escuro</strong>
+                  <small>Radar noturno alto contraste</small>
+                </div>
+              </button>
+
+              <button type="button" class="map-style-card" data-map-layer="voyager" aria-pressed="false">
+                <div class="map-style-preview preview-voyager">
+                  <span class="map-style-active-badge">ATIVO</span>
+                </div>
+                <div class="map-style-info">
+                  <strong>Ruas Claro</strong>
+                  <small>Mapa viário diurno limpo</small>
+                </div>
+              </button>
+            </div>
+
+            <div class="rule-group map-overlays-group">
+              <h4>Camadas &amp; Controles</h4>
+              <label class="toggle-row">
+                <input type="checkbox" id="mapTabToggleRings" checked />
+                <span>
+                  <strong>Anéis de Distância (30 / 87 / 180 NM)</strong>
+                  <small>Limites da TMA, zona de órbita e cones das pistas da base.</small>
+                </span>
+              </label>
+              <label class="toggle-row">
+                <input type="checkbox" id="mapTabToggleLabels" checked />
+                <span>
+                  <strong>Rótulos de Voos (Callsign + FL)</strong>
+                  <small>Identificação compacta ao lado das aeronaves no mapa radar.</small>
+                </span>
+              </label>
+              <button id="btnMapTabCenterBase" class="btn btn-sm btn-ghost" type="button">
+                🎯 Centralizar em <span data-base-icao>SBBR</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Aba 4: Escuta da Torre / Fonia VHF Real em Segundo Plano -->
+        <div id="tab-atc" class="tab-content">
+          <div class="atc-container">
+            <div class="vhf-tuner-display">
+              <div class="vhf-top-row">
+                <span class="vhf-label">VHF COM1 • FONIA HUMANA REAL (VHF PRO DSP)</span>
+                <span class="vhf-squelch-pill" id="atcSquelchBadge">STANDBY</span>
+              </div>
+              <div class="vhf-freq-row">
+                <span class="vhf-freq-digits" id="vhfFreqDisplay">128.500</span>
+                <span class="vhf-mhz">MHz</span>
+              </div>
+              <div class="vhf-station-sub" id="vhfStationDesc">Centro Brasília (128.500 MHz) • Receptor VHF Real (Voz Humana)</div>
+
+              <div class="vhf-telemetry-row">
+                <span id="atcModulationBadge" class="vhf-mod-badge">STANDBY</span>
+                <span id="atcSignalDbLabel" class="vhf-db-label">S0 • -60 dB</span>
+                <span id="atcLastTxLabel" class="vhf-last-tx">Última fonia: —</span>
+              </div>
+
+              <div class="vhf-spectrum-wrap">
+                <canvas id="atcSpectrumCanvas" class="vhf-spectrum-canvas" width="360" height="56" aria-label="Analisador de espectro VHF"></canvas>
+              </div>
+
+              <div class="vhf-pro-actions">
+                <button id="btnAtcMainToggle" class="btn btn-sm btn-warning" type="button">▶ Ligar Escuta VHF Real</button>
+                <button id="btnAtcReplay15" class="btn btn-sm btn-outline" type="button" title="Ouvir novamente os últimos 15 segundos da fonia">⏪ Replay 15s</button>
+                <button id="btnAtcSaveWav" class="btn btn-sm btn-outline" type="button" title="Baixar trecho dos últimos 15 segundos em áudio WAV">💾 Salvar .WAV</button>
+                <button id="btnAtcScanner" class="btn btn-sm btn-outline" type="button" title="Alternar automaticamente entre frequências e travar quando houver voz">🔄 Scanner BSB</button>
+              </div>
+              <div class="vhf-action-footer">
+                <span class="vhf-duck-hint">Auto-ducking ativo nos alertas • Buffer circular 15s</span>
+              </div>
+            </div>
+
+            <div class="rule-group">
+              <h4>Processamento DSP, Squelch &amp; Scanner</h4>
+              <div class="vhf-dsp-grid">
+                <button id="btnAtcDspFilter" class="vhf-dsp-btn active" type="button" title="Filtro passa-faixa 220Hz–4.2kHz + realce vocal suave">✨ Filtro Voz 220–4.2kHz</button>
+                <button id="btnAtcAgc" class="vhf-dsp-btn active" type="button" title="Compressor automático que nivela torre alta e piloto distante">🎚 AGC Ganho Automático</button>
+                <button id="btnAtcAutoReconnect" class="vhf-dsp-btn active" type="button" title="Reconexão automática se o stream travar">🛡 Auto-Reconnect</button>
+              </div>
+
+              <div class="vhf-squelch-row">
+                <div class="vhf-squelch-head">
+                  <span>Squelch (Corte de Chiado): <strong id="atcSquelchValueLabel">0% (Aberto)</strong></span>
+                  <small>0% = aberto sem cortes (recomendado) • 8–18% = atenua chiado entre chamadas</small>
+                </div>
+                <input type="range" id="atcSquelchSlider" min="0" max="45" step="1" value="0" />
+              </div>
+
+              <div class="vhf-scanner-row">
+                <select id="atcScanScopeSelect" class="search-input" aria-label="Modo do Scanner VHF">
+                  <option value="bsb">Dual-Watch Brasília (128.500 ↔ 134.000 MHz)</option>
+                  <option value="all">Varredura Completa (Todos os Canais Online)</option>
+                </select>
+                <button id="btnCheckAtcHealth" class="btn btn-sm btn-outline" type="button">📡 Testar Receptores</button>
+              </div>
+            </div>
+
+            <div class="rule-group">
+              <h4>Receptores VHF Reais (Piloto ↔ Controle)</h4>
+              <div class="atc-channel-grid">
+                <button class="atc-channel-btn active" data-channel="BSB_1285" data-freq="128.500" type="button">
+                  <div class="atc-channel-top">
+                    <strong>Centro Brasília — 128.500 MHz</strong>
+                    <span class="atc-health-pill checking" data-health-station="BSB_1285">Testando...</span>
+                  </div>
+                  <small>Áudio VHF real • Área Brasília (ACC-BS)</small>
+                </button>
+                <button class="atc-channel-btn" data-channel="BSB_1340" data-freq="134.000" type="button">
+                  <div class="atc-channel-top">
+                    <strong>Brasília Setor — 134.000 MHz</strong>
+                    <span class="atc-health-pill checking" data-health-station="BSB_1340">Testando...</span>
+                  </div>
+                  <small>Áudio VHF real • Setor Brasília</small>
+                </button>
+                <button class="atc-channel-btn" data-channel="SP_1349" data-freq="134.900" type="button">
+                  <div class="atc-channel-top">
+                    <strong>Aproximação SP Setor 1 — 134.900 MHz</strong>
+                    <span class="atc-health-pill checking" data-health-station="SP_1349">Testando...</span>
+                  </div>
+                  <small>Áudio VHF real • APP São Paulo</small>
+                </button>
+                <button class="atc-channel-btn" data-channel="SP_12905" data-freq="129.050" type="button">
+                  <div class="atc-channel-top">
+                    <strong>Controle SP — 129.050 MHz</strong>
+                    <span class="atc-health-pill checking" data-health-station="SP_12905">Testando...</span>
+                  </div>
+                  <small>Áudio VHF real • Controle São Paulo</small>
+                </button>
+                <button class="atc-channel-btn" data-channel="CWB_1351" data-freq="135.100" type="button">
+                  <div class="atc-channel-top">
+                    <strong>Centro Curitiba — 135.100 MHz</strong>
+                    <span class="atc-health-pill checking" data-health-station="CWB_1351">Testando...</span>
+                  </div>
+                  <small>Áudio VHF real • ACC Curitiba</small>
+                </button>
+                <button class="atc-channel-btn" data-channel="VCP_13625" data-freq="136.250" type="button">
+                  <div class="atc-channel-top">
+                    <strong>Campinas Viracopos — 136.250 MHz</strong>
+                    <span class="atc-health-pill checking" data-health-station="VCP_13625">Testando...</span>
+                  </div>
+                  <small>Áudio VHF real • Pátio Azul / SBKP</small>
+                </button>
+                <button class="atc-channel-btn" data-channel="CUSTOM_STREAM" data-freq="STREAM" type="button">
+                  <strong>URL Externa (LiveATC / YouTube / Icecast)</strong>
+                  <small>Reproduz qualquer link de áudio externo em 2º plano</small>
+                </button>
+              </div>
+            </div>
+
+            <div class="rule-group">
+              <h4>Conectar Outro Stream / Live</h4>
+              <p class="atc-helper-text">Caso queira sintonizar outro feed (YouTube Live de torre, Icecast MP3 ou LiveATC), cole o link abaixo:</p>
+              <div class="atc-url-row">
+                <input id="atcCustomUrl" type="url" class="search-input" placeholder="https://... (Stream MP3 ou YouTube Live)" />
+                <button id="btnAtcPlayUrl" class="btn btn-sm btn-outline" type="button">Tocar</button>
+              </div>
+              <div class="liveatc-links-grid">
+                <a class="liveatc-link-chip" href="https://aeroescuta.com.br/" target="_blank" rel="noopener noreferrer">📡 Aeroescuta BR</a>
+                <a class="liveatc-link-chip" href="https://www.liveatc.net/search/?icao=SBBR" target="_blank" rel="noopener noreferrer">🎧 LiveATC SBBR</a>
+                <a class="liveatc-link-chip" href="https://www.liveatc.net/search/?icao=SBGR" target="_blank" rel="noopener noreferrer">🎧 LiveATC SBGR</a>
+                <a class="liveatc-link-chip" href="https://www.youtube.com/results?search_query=torre+brasilia+sbbr+ao+vivo+fonia" target="_blank" rel="noopener noreferrer">▶ YouTube SBBR</a>
+              </div>
+            </div>
+
+            <div class="rule-group">
+              <h4>Frequências Sintonizáveis (Clique p/ Ouvir)</h4>
+              <table class="freq-table">
+                <thead>
+                  <tr><th>Órgão</th><th>Frequência</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  <tr class="freq-row" data-channel="BSB_1285" data-freq="128.500" data-label="Centro Brasília (128.500 MHz)"><td>Centro Brasília</td><td>128.500 MHz</td><td><span class="atc-health-pill checking" data-health-station="BSB_1285">Testando...</span></td></tr>
+                  <tr class="freq-row" data-channel="BSB_1340" data-freq="134.000" data-label="Brasília Setor (134.000 MHz)"><td>Brasília Setor</td><td>134.000 MHz</td><td><span class="atc-health-pill checking" data-health-station="BSB_1340">Testando...</span></td></tr>
+                  <tr class="freq-row" data-channel="SP_1349" data-freq="134.900" data-label="Aproximação SP Setor 1 (134.900 MHz)"><td>APP SP Setor 1</td><td>134.900 MHz</td><td><span class="atc-health-pill checking" data-health-station="SP_1349">Testando...</span></td></tr>
+                  <tr class="freq-row" data-channel="SP_12905" data-freq="129.050" data-label="Controle SP (129.050 MHz)"><td>Controle SP</td><td>129.050 MHz</td><td><span class="atc-health-pill checking" data-health-station="SP_12905">Testando...</span></td></tr>
+                  <tr class="freq-row" data-channel="SP_12045" data-freq="120.450" data-label="Controle SP (120.450 MHz)"><td>Controle SP</td><td>120.450 MHz</td><td><span class="atc-health-pill checking" data-health-station="SP_12045">Testando...</span></td></tr>
+                  <tr class="freq-row" data-channel="CWB_1351" data-freq="135.100" data-label="Centro Curitiba (135.100 MHz)"><td>Centro Curitiba</td><td>135.100 MHz</td><td><span class="atc-health-pill checking" data-health-station="CWB_1351">Testando...</span></td></tr>
+                  <tr class="freq-row" data-channel="VCP_13625" data-freq="136.250" data-label="Campinas / SBKP (136.250 MHz)"><td>Campinas Pátio</td><td>136.250 MHz</td><td><span class="atc-health-pill checking" data-health-station="VCP_13625">Testando...</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="rule-group">
+              <div class="atc-log-header">
+                <h4>Status da Conexão VHF</h4>
+                <button id="btnClearAtcLog" class="btn btn-xs btn-ghost" type="button">Limpar</button>
+              </div>
+              <div id="atcRadioLog" class="atc-log-box">
+                <div class="atc-log-empty">Clique em Ligar Escuta VHF Real para ouvir as comunicações ao vivo em Brasília. Nota: em rádio real, há silêncio nos intervalos entre chamadas.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Aba 4: Regras & Filtros de Alerta -->
+        <div id="tab-rules" class="tab-content">
+          <div class="rules-container">
+            <div class="rule-group">
+              <h4>Tipos de Evento Monitorados</h4>
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleGoAround" checked />
+                <span>
+                  <strong>Arremetida na base (Go-Around)</strong>
+                  <small>Aeronave alinhada às pistas 11L/R ou 29L/R abaixo de 2.300 ft AGL que inicia subida rápida.</small>
+                </span>
+              </label>
+
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleHolding" checked />
+                <span>
+                  <strong>Órbita de Espera (Holding na TMA da base)</strong>
+                  <small>Giro líquido ≥ 300° no mesmo sentido em circuito fechado entre os anéis de 30 e 87 NM da base (exclui o tráfego normal de aeroportos vizinhos, como Goiânia para Brasília).</small>
+                </span>
+              </label>
+
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleDivert" checked />
+                <span>
+                  <strong>Alternados (mudança de rota confirmada)</strong>
+                  <small>Só alerta quando o voo contraria o plano de voo conhecido: ia para a base, chegou à aproximação e seguiu para outro aeroporto; ou ia para outro destino e desce para pousar na base. Voos sem rota conhecida, escalas e voos seguindo o plano (ex.: para Goiânia) não geram alerta.</small>
+                </span>
+              </label>
+            </div>
+
+            <div class="rule-group">
+              <h4>Companhias Aéreas nos Alertas</h4>
+              <div class="rules-airline-actions">
+                <button id="btnAlertAirlinesAll" class="btn btn-xs btn-outline" type="button">Todas</button>
+                <button id="btnAlertAirlinesCommercial" class="btn btn-xs btn-outline" type="button">Só Comerciais</button>
+              </div>
+              <div class="rules-airline-grid">
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="LATAM" checked /><span>LATAM</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="GOL" checked /><span>GOL</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="AZUL" checked /><span>Azul</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="VOEPASS" checked /><span>Voepass</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="INTL" checked /><span>Internacionais</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="CARGO" checked /><span>Cargueiros</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="MIL" checked /><span>Militar / FAB</span></label>
+                <label class="airline-check-chip"><input type="checkbox" class="rule-alert-airline-check" data-alert-airline="GA" checked /><span>Executiva / Geral</span></label>
+              </div>
+              <small class="rule-hint">Apenas alertas (som, voz, banner, push e lista) das companhias selecionadas serão exibidos e disparados.</small>
+            </div>
+
+            <div class="rule-group">
+              <h4>Áudio &amp; Notificações</h4>
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleSoundEnabled" checked />
+                <span>
+                  <strong>Sinal sonoro Web Audio (duplo tom ATC)</strong>
+                </span>
+              </label>
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleTtsEnabled" checked />
+                <span>
+                  <strong>Narração por Voz (pt-BR)</strong>
+                </span>
+              </label>
+              <label class="range-row">
+                <span>Volume do Alerta: <strong id="volumeValueLabel">80%</strong></span>
+                <input type="range" id="ruleVolume" min="0" max="100" value="80" />
+              </label>
+            </div>
+
+            <div class="rule-group">
+              <h4>Tela &amp; Dispositivo Móvel</h4>
+              <label class="toggle-row">
+                <input type="checkbox" id="ruleKeepScreenOn" />
+                <span>
+                  <strong>Manter tela ligada (Impedir bloqueio)</strong>
+                  <small id="keepScreenOnHint">Evita que a tela do celular apague ou bloqueie durante o monitoramento do radar.</small>
+                </span>
+              </label>
+            </div>
+
+            <div class="rule-group">
+              <h4>Limiares Heurísticos</h4>
+              <label class="range-row">
+                <span>Altitude máxima p/ Go-Around (MSL): <strong id="goAroundAltLabel">5.800 ft</strong></span>
+                <input type="range" id="ruleGoAroundAlt" min="4500" max="7500" step="100" value="5800" />
+              </label>
+              <label class="range-row">
+                <span>Ângulo mínimo de Órbita: <strong id="holdingAngleLabel">300°</strong></span>
+                <input type="range" id="ruleHoldingAngle" min="220" max="350" step="10" value="300" />
+              </label>
+              <label class="range-row">
+                <span>Intervalo de Polling ADS-B: <strong id="pollIntervalLabel">8 s</strong></span>
+                <input type="range" id="rulePollInterval" min="5" max="30" step="1" value="8" />
+              </label>
+            </div>
+
+            <div class="rule-group">
+              <h4>Configurações Salvas</h4>
+              <small class="rule-hint">As regras acima ficam salvas neste aparelho e voltam ao reabrir o app.</small>
+              <div class="rules-airline-actions">
+                <button id="btnResetSettings" class="btn btn-xs btn-outline" type="button">Restaurar padrão</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="side-panel-footer">
+          <span class="side-footer-text">Tecnologia com Raiz</span>
+          <div class="sylva-pill sylva-pill-sm">
+            <img src="/logo-sylva.png?v=2" decoding="async" alt="SYLVA — Tecnologia com Raiz" />
+          </div>
+        </footer>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal de Download Direto do APK Android -->
+  <div id="apkModal" class="apk-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="apkModalTitle">
+    <div class="apk-modal-card">
+      <div class="apk-modal-header">
+        <div>
+          <h2 id="apkModalTitle">📱 App Android — Flight on time</h2>
+          <p class="apk-modal-subtitle">Baixe o instalador <code>Flight-on-time.apk</code> direto (sem ZIP).</p>
+        </div>
+        <button id="btnCloseApkModal" class="btn-icon-close" type="button" aria-label="Fechar janela APK">✕</button>
+      </div>
+
+      <div id="apkStatusBox" class="apk-status-box">
+        <span id="apkStatusBadge" class="apk-status-pill pending">Verificando...</span>
+        <p id="apkStatusText">Consultando disponibilidade do APK compilado...</p>
+      </div>
+
+      <div class="apk-primary-actions">
+        <a id="btnApkDownloadDirect" class="btn btn-apk-primary is-disabled" href="/Flight-on-time.apk" download="Flight-on-time.apk" aria-disabled="true">
+          <span>⬇ Baixar Flight-on-time.apk</span>
+          <span id="apkSizeBadge" class="apk-size-chip">aguardando</span>
+        </a>
+        <button id="btnSyncApkNow" class="btn btn-outline" type="button">🔄 Atualizar Status</button>
+      </div>
+
+      <div class="apk-section">
+        <h3>1. Baixar no Celular (Sem login)</h3>
+        <p class="apk-hint">Abra o endereço abaixo no Google Chrome do seu Android:</p>
+        <div class="apk-url-row">
+          <input id="apkLanUrl" type="text" readonly value="/Flight-on-time.apk" aria-label="Link do APK" />
+          <button id="btnCopyApkLan" class="btn btn-sm btn-outline" type="button">Copiar Link</button>
+        </div>
+      </div>
+
+      <div class="apk-section">
+        <h3>2. Links Diretos no GitHub (para usar fora de casa)</h3>
+        <p class="apk-hint">Se o repositório for privado, esteja logado na sua conta GitHub no navegador do celular.</p>
+        <div class="apk-links-row">
+          <a id="apkGithubReleasesLink" class="btn btn-sm btn-outline" href="https://github.com/BielRDutra/FlightOnTime/releases/latest" target="_blank" rel="noopener noreferrer">🏷 Abrir GitHub Releases (APK direto)</a>
+          <a id="apkGithubRawLink" class="btn btn-sm btn-outline" href="https://github.com/BielRDutra/FlightOnTime/raw/main/Flight-on-time.apk" target="_blank" rel="noopener noreferrer">📦 Download Raw no GitHub</a>
+          <a id="apkGithubActionsLink" class="btn btn-sm btn-ghost" href="https://github.com/BielRDutra/FlightOnTime/actions" target="_blank" rel="noopener noreferrer">⚙ Status do Build</a>
+        </div>
+      </div>
+
+      <div class="apk-steps">
+        <strong>Como instalar no Android:</strong>
+        <ol>
+          <li>Baixe o arquivo <code>Flight-on-time.apk</code> pelo botão acima ou pelo link Wi-Fi no celular.</li>
+          <li>Toque no arquivo baixado na barra de notificações ou no app <em>Downloads</em>.</li>
+          <li>Se o Android pedir permissão, toque em <strong>Configurações → Permitir desta fonte</strong> e conclua em <strong>Instalar</strong>.</li>
+        </ol>
+      </div>
+
+      <div class="apk-sylva-footer">
+        <span>Flight on time •</span>
+        <div class="sylva-pill sylva-pill-sm">
+          <img src="/logo-sylva.png?v=2" decoding="async" alt="SYLVA — Tecnologia com Raiz" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

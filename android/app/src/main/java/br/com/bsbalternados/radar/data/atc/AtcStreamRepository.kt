@@ -4,7 +4,7 @@ import br.com.bsbalternados.radar.data.http.HttpClient
 import br.com.bsbalternados.radar.data.http.StreamResponse
 import java.io.InputStream
 
-/** Receptores VHF disponíveis (mesma lista do backend Python). */
+/** Receptores VHF disponíveis (mesma lista do servidor, worker/src/services/atc-service.js). */
 object AtcStations {
     const val DEFAULT_STATION_ID = "BSB_1285"
 

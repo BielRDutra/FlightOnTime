@@ -1,0 +1,20 @@
+# Flight on time no Cloudflare Workers: o Worker atende a API e o Cloudflare
+# serve o Web App (public/) como arquivos estáticos.
+# Deploy: npm run deploy   |   Local: npm run dev
+name = "flight-on-time"
+main = "worker/src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "none"
+# O Worker responde primeiro só para a API e o link do APK; o resto é estático.
+run_worker_first = ["/api/*", "/Flight-on-time.apk"]
+
+[observability]
+enabled = true
+
+# Segredos (nunca no repositório): defina com
+#   npx wrangler secret put ADSBLOL_API_KEY

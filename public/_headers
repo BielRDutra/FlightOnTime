@@ -1,0 +1,23 @@
+# Cabeçalhos dos arquivos estáticos servidos pelo Cloudflare (a API define os seus no Worker)
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://*.tile.opentopomap.org https://unpkg.com; connect-src 'self' https://api.adsb.lol https://aviationweather.gov https://ssl1.transmissaodigital.com; media-src 'self' blob: https:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+# O app checa atualizações sempre; imagens raramente mudam
+/*.html
+  Cache-Control: no-cache
+/*.js
+  Cache-Control: no-cache
+/*.css
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/icon.svg
+  Cache-Control: public, max-age=86400
+/logo-sylva.png
+  Cache-Control: public, max-age=86400

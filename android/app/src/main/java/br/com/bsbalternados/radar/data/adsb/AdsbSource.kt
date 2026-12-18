@@ -4,7 +4,8 @@ import br.com.bsbalternados.radar.config.MonitorArea
 import org.json.JSONObject
 
 /**
- * Fontes ADS-B consultadas em paralelo.
+ * Fontes ADS-B consultadas em paralelo: Flightradar24 (principal cobertura no Brasil
+ * e origem/destino dos voos), adsb.lol (ODbL 1.0) e adsb.fi (open data, com citação).
  *
  * A ordem de declaração é a ordem de mesclagem: fontes posteriores sobrescrevem
  * posição e telemetria das anteriores (ADS-B.fi por último = dado mais confiável).
@@ -15,12 +16,6 @@ enum class AdsbSource(
     val timeoutMs: Int,
     private val normalizer: (String) -> List<JSONObject>
 ) {
-    OPENSKY(
-        "OpenSky",
-        { a -> "https://opensky-network.org/api/states/all?lamin=${a.south}&lomin=${a.west}&lamax=${a.north}&lomax=${a.east}" },
-        6000,
-        AdsbNormalizers::openSky
-    ),
     FR24(
         "FR24",
         { a ->
@@ -39,7 +34,7 @@ enum class AdsbSource(
     ),
     ADSB_FI(
         "ADSB.fi",
-        { a -> "https://opendata.adsb.fi/api/v2/lat/${a.lat}/lon/${a.lon}/dist/${a.radiusNm}" },
+        { a -> "https://opendata.adsb.fi/api/v3/lat/${a.lat}/lon/${a.lon}/dist/${a.radiusNm}" },
         5500,
         { raw -> AdsbNormalizers.adsbV2(raw, "ADSB.fi") }
     );
@@ -50,6 +45,6 @@ enum class AdsbSource(
 
     companion object {
         /** Ordem em que as fontes aparecem no rótulo exibido ao usuário. */
-        val DISPLAY_ORDER = listOf(FR24, ADSB_FI, ADSB_LOL, OPENSKY)
+        val DISPLAY_ORDER = listOf(FR24, ADSB_FI, ADSB_LOL)
     }
 }

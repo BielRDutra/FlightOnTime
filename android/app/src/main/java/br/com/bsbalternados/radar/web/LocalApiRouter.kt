@@ -11,7 +11,7 @@ import br.com.bsbalternados.radar.data.metar.MetarRepository
 import java.io.ByteArrayInputStream
 
 /**
- * API local do app (`/api/...` dentro da WebView), no lugar do servidor Python.
+ * API local do app (`/api/...` dentro da WebView), no lugar do servidor no Cloudflare.
  *
  * Roda na thread de rede da WebView (shouldInterceptRequest), nunca na thread principal.
  */

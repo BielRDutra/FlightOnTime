@@ -1,6 +1,6 @@
 package br.com.bsbalternados.radar.config
 
-// Gerado por tools/build_airport_catalog.py a partir do OurAirports (domínio público). Não editar à mão.
+// Gerado por tools/build-airport-catalog.mjs a partir do OurAirports (domínio público). Não editar à mão.
 
 data class CatalogAirport(val icao: String, val iata: String, val lat: Double, val lon: Double)
 
