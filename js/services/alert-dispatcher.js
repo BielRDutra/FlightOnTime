@@ -15,9 +15,7 @@ const TONES = Object.freeze({
   // Duplo tom aeronáutico de urgência
   urgent: [[880, 0.0, 0.14, "sawtooth"], [1174.66, 0.17, 0.22, "sawtooth"]],
   // Holding / teste
-  attention: [[659.25, 0.0, 0.16, "sine"], [880, 0.2, 0.2, "sine"]],
-  // Voo monitorado apareceu no radar (tom ascendente, menos urgente)
-  watched: [[523.25, 0.0, 0.12, "triangle"], [659.25, 0.14, 0.12, "triangle"], [783.99, 0.28, 0.18, "triangle"]]
+  attention: [[659.25, 0.0, 0.16, "sine"], [880, 0.2, 0.2, "sine"]]
 });
 
 function hasNotificationApi() {
@@ -127,19 +125,6 @@ export class AlertDispatcher {
     this.playTone(alert.type);
     this.speak(alert.speechText || `${meta.ttsPrefix}: ${alert.callsign}. ${alert.summary}`);
     this.sendNotification(`${meta.label} • ${alert.callsign}`, alert.summary, `${alert.hex}-${alert.type}`);
-  }
-
-  /** Aviso de que um voo da aba "Meus Voos" apareceu no radar. */
-  announceWatchedFlight(flight, entry) {
-    const note = entry.note ? ` (${entry.note})` : "";
-    const distNM = Math.round(flight.distSBBR);
-    this._playSequence(TONES.watched);
-    this.speak(`Voo monitorado ${flight.callsign}${note} apareceu no radar, a ${distNM} milhas de Brasília.`);
-    this.sendNotification(
-      `Voo monitorado • ${flight.callsign}`,
-      `${entry.value}${note} apareceu no radar a ${distNM} NM de SBBR.`,
-      `watch-${flight.hex}`
-    );
   }
 
   testAlert() {

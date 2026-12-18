@@ -300,9 +300,6 @@
           <button class="tab-btn" data-tab="flights" role="tab" aria-selected="false">
             Voos <span class="tab-badge neutral" id="flightsBadge">0</span>
           </button>
-          <button class="tab-btn" data-tab="watchlist" role="tab" aria-selected="false" title="Voos monitorados">
-            Meus Voos <span class="tab-badge neutral" id="watchlistBadge">0</span>
-          </button>
           <button class="tab-btn" data-tab="map" role="tab" aria-selected="false">
             Mapa
           </button>
@@ -387,32 +384,6 @@
               <tbody id="flightsTableBody"></tbody>
             </table>
           </div>
-        </div>
-
-        <!-- Aba: Voos monitorados pelo usuário (cadastro, edição e remoção) -->
-        <div id="tab-watchlist" class="tab-content">
-          <form id="watchlistForm" class="watchlist-form" novalidate>
-            <div class="watchlist-form-row">
-              <select id="watchlistField" class="search-input watchlist-field" aria-label="Tipo de identificador">
-                <option value="callsign">Voo</option>
-                <option value="registration">Matrícula</option>
-                <option value="hex">Hex</option>
-              </select>
-              <input id="watchlistValue" class="search-input" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ex.: GLO1234" aria-label="Identificador" />
-            </div>
-            <input id="watchlistNote" class="search-input" type="text" maxlength="60" autocomplete="off" placeholder="Anotação (opcional)" aria-label="Anotação" />
-            <div class="watchlist-form-row">
-              <label class="watchlist-notify"><input id="watchlistNotify" type="checkbox" checked /> Avisar quando aparecer</label>
-              <button id="watchlistCancel" class="btn btn-xs btn-ghost hidden" type="button">Cancelar</button>
-              <button id="watchlistSubmit" class="btn btn-xs btn-outline" type="submit">Adicionar</button>
-            </div>
-            <small id="watchlistError" class="watchlist-error" role="alert"></small>
-          </form>
-          <div class="tab-toolbar">
-            <span class="toolbar-info" id="watchlistSummary">Nenhum voo monitorado</span>
-            <button id="watchlistClear" class="btn btn-xs btn-ghost hidden" type="button">Remover todos</button>
-          </div>
-          <div id="watchlistList" class="watchlist-list"></div>
         </div>
 
         <!-- Aba 3: Seletor de Mapa & Relevo -->

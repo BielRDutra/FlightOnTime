@@ -23,10 +23,9 @@ import { bearingDeg, haversineNM, METERS_PER_NM, projectPoint } from "../../util
 import { getAircraftCategory, getAircraftSvg, getAltitudeColor } from "./aircraft-icon.js";
 
 const SELECTED_COLOR = "#ff7a00";
-const WATCHED_COLOR = "#22d3ee";
 const RUNWAY_COLOR = "#fbbf24";
 const CONE_COLOR = "#38bdf8";
-const Z_OFFSET = Object.freeze({ selected: 800, alert: 500, watched: 300, normal: 0 });
+const Z_OFFSET = Object.freeze({ selected: 800, alert: 500, normal: 0 });
 const DEFAULT_ZOOM = 8;
 
 /** Rótulos aparecem perto de SBBR ou com zoom suficiente (sempre para selecionado, alerta e monitorado). */
@@ -250,10 +249,9 @@ export class LeafletRadar {
       const isSelected = flight.hex === selectedHex;
       const isAlert = isAlertStatus(flight.statusType);
       const color = markerColor(flight, isSelected, isAlert);
-      const highlighted = isSelected || isAlert || flight.watched;
+      const highlighted = isSelected || isAlert;
       const showLabel = labelsVisible && (highlighted || flight.distSBBR <= LABEL_RADIUS_NM || zoom >= LABEL_MIN_ZOOM);
 
-      // Voos monitorados ganham a trilha colorida, como os selecionados e em alerta
       this._drawTrail(flight, isSelected, highlighted);
       if (isSelected || isAlert) this._drawHeadingVector(flight, color);
       if (isSelected) this._drawDestinationVector(flight);
@@ -339,21 +337,19 @@ export class LeafletRadar {
   }
 }
 
-/** Alerta tem prioridade; depois selecionado; depois monitorado. */
+/** Alerta tem prioridade; depois selecionado. */
 function markerColor(flight, isSelected, isAlert) {
   if (isAlert) return getAlertMeta(flight.statusType).color;
   if (isSelected) return SELECTED_COLOR;
-  if (flight.watched) return WATCHED_COLOR;
   return getAlertMeta(flight.statusType).color;
 }
 
 /** Tudo o que define a aparência do marcador. ``styleKey`` muda quando o ícone precisa ser recriado. */
 function markerView(flight, { color, isSelected, isAlert, showLabel }) {
-  const star = flight.watched ? "★ " : "";
   const labelText = isSelected
-    ? `${star}${flight.callsign} • ${formatFlightLevel(flight.alt, flight.isGround)} • ${Math.round(flight.gs)}kt`
-    : `${star}${flight.callsign}`;
-  const labelClass = isSelected ? "selected" : flight.watched && !isAlert ? "watched" : "";
+    ? `${flight.callsign} • ${formatFlightLevel(flight.alt, flight.isGround)} • ${Math.round(flight.gs)}kt`
+    : flight.callsign;
+  const labelClass = isSelected ? "selected" : "";
   return {
     aircraftType: flight.aircraftType,
     color,
@@ -364,7 +360,7 @@ function markerView(flight, { color, isSelected, isAlert, showLabel }) {
     labelClass,
     showLabel,
     styleKey: `${getAircraftCategory(flight.aircraftType)}|${color}|${isAlert ? 1 : 0}|${isSelected ? 1 : 0}|${labelClass}`,
-    zIndexOffset: isSelected ? Z_OFFSET.selected : isAlert ? Z_OFFSET.alert : flight.watched ? Z_OFFSET.watched : Z_OFFSET.normal
+    zIndexOffset: isSelected ? Z_OFFSET.selected : isAlert ? Z_OFFSET.alert : Z_OFFSET.normal
   };
 }
 

@@ -151,11 +151,9 @@ function drawAirports(ctx, project) {
   });
 }
 
-const WATCHED_COLOR = "#22d3ee";
-
 function drawFlight(ctx, flight, project) {
   const isAlert = isAlertStatus(flight.statusType);
-  const color = flight.watched && !isAlert ? WATCHED_COLOR : getAlertMeta(flight.statusType).color;
+  const color = getAlertMeta(flight.statusType).color;
   const pt = project(flight.lat, flight.lon);
 
   if (flight.history && flight.history.length >= 2) {
@@ -184,7 +182,7 @@ function drawFlight(ctx, flight, project) {
   ctx.fill();
   ctx.restore();
 
-  if (isAlert || flight.watched) {
+  if (isAlert) {
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -194,5 +192,5 @@ function drawFlight(ctx, flight, project) {
 
   ctx.fillStyle = "#f8fafc";
   ctx.font = "bold 10px monospace";
-  ctx.fillText(flight.watched ? `★ ${flight.callsign}` : flight.callsign, pt.x + 10, pt.y + 3);
+  ctx.fillText(flight.callsign, pt.x + 10, pt.y + 3);
 }

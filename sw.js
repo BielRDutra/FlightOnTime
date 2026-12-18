@@ -1,4 +1,4 @@
-const CACHE_NAME = "bsb-alternados-v20";
+const CACHE_NAME = "bsb-alternados-v21";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -18,14 +18,12 @@ const STATIC_ASSETS = [
   "/js/data/metar-repository.js",
   "/js/data/local-document-repository.js",
   "/js/data/settings-repository.js",
-  "/js/data/watchlist-repository.js",
   "/js/data/route-repository.js",
   "/js/data/server-status-repository.js",
   "/js/domain/flight-tracker.js",
   "/js/domain/divert-detector.js",
   "/js/domain/settings.js",
   "/js/domain/simulation.js",
-  "/js/domain/watchlist.js",
   "/js/domain/weather.js",
   "/js/main.js",
   "/js/services/alert-dispatcher.js",
@@ -48,7 +46,6 @@ const STATIC_ASSETS = [
   "/js/ui/metar-panel.js",
   "/js/ui/rules-panel.js",
   "/js/ui/selected-flight-card.js",
-  "/js/ui/watchlist-panel.js",
   "/js/utils/dom.js",
   "/js/utils/format.js",
   "/js/utils/geo.js",

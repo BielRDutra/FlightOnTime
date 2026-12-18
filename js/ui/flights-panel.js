@@ -66,7 +66,7 @@ function flightRow(fl) {
   const tr = document.createElement("tr");
   tr.innerHTML = `
           <td>
-            <strong style="font-family:var(--font-mono)">${fl.watched ? '<span style="color:var(--watch-color)" title="Voo monitorado">★</span> ' : ""}${escapeHtml(fl.callsign)}</strong><br/>
+            <strong style="font-family:var(--font-mono)">${escapeHtml(fl.callsign)}</strong><br/>
             <span style="color:var(--text-dim);font-size:0.68rem">${escapeHtml(fl.aircraftType)} • ${escapeHtml(fl.registration)}</span>
           </td>
           <td>

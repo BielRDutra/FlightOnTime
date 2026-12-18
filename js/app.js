@@ -8,10 +8,8 @@ import { fetchAircraft } from "./data/adsb-repository.js";
 import { fetchMetars } from "./data/metar-repository.js";
 import { fetchMissingRoutes } from "./data/route-repository.js";
 import { settingsRepository } from "./data/settings-repository.js";
-import { watchlistRepository } from "./data/watchlist-repository.js";
 import { FlightTrackerEngine } from "./domain/flight-tracker.js";
 import { SimulationEngine } from "./domain/simulation.js";
-import { WatchlistDetector } from "./domain/watchlist.js";
 import { AlertDispatcher } from "./services/alert-dispatcher.js";
 import { ScreenWakeLock } from "./services/screen-wake-lock.js";
 import { AtcRadioController } from "./ui/atc/atc-radio-controller.js";
@@ -36,7 +34,6 @@ import { RadarMapController } from "./ui/map/radar-map.js";
 import { renderActiveRunway, renderMetarOffline, renderMetarStrip } from "./ui/metar-panel.js";
 import { bindRulesPanel, renderRulesPanel } from "./ui/rules-panel.js";
 import { hideSelectedFlight, renderSelectedFlight } from "./ui/selected-flight-card.js";
-import { WatchlistPanel } from "./ui/watchlist-panel.js";
 import { byId, onClick, queryAll, setText } from "./utils/dom.js";
 import { formatTime } from "./utils/format.js";
 
@@ -54,12 +51,9 @@ export class FlightOnTimeApp {
   constructor() {
     /** Configurações em uso; gravadas no aparelho por ``settingsRepository``. */
     this.settings = settingsRepository.read();
+    // A aba "Meus Voos" foi removida: apaga a lista que tinha ficado gravada no aparelho
+    try { window.localStorage.removeItem("bsb_watchlist"); } catch (_err) { /* armazenamento indisponível */ }
     this.settingsSaveTimer = null;
-
-    /** Voos monitorados (cadastro do usuário) e voo visível de cada item. */
-    this.watchlist = watchlistRepository.list();
-    this.watchDetector = new WatchlistDetector();
-    this.watchedFlightsByEntry = new Map();
 
     this.flights = [];
     this.statusFilter = ALL_FILTER;
@@ -109,7 +103,6 @@ export class FlightOnTimeApp {
     this._bindPanels();
     this._bindAlertAirlineFilter();
     this._bindKeepScreenOn();
-    this._bindWatchlist();
     renderRulesPanel(this.settings);
     bindRulesPanel({
       onChange: (patch) => this.updateSettings(patch),
@@ -267,52 +260,6 @@ export class FlightOnTimeApp {
     document.addEventListener("click", reacquireOnGesture, { passive: true });
     document.addEventListener("touchstart", reacquireOnGesture, { passive: true });
     if (this.settings.keepScreenOn) this.setKeepScreenOn(true);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Voos monitorados
-  // ---------------------------------------------------------------------------
-  _bindWatchlist() {
-    this.watchPanel = new WatchlistPanel({
-      onCreate: (input) => this._changeWatchlist(() => watchlistRepository.create(input)),
-      onUpdate: (id, input) => this._changeWatchlist(() => watchlistRepository.update(id, input)),
-      onDelete: (id) => this._changeWatchlist(() => watchlistRepository.delete(id)),
-      onClear: () => this._changeWatchlist(() => watchlistRepository.clear()),
-      onLocate: (hex) => this._selectByHex(hex)
-    });
-    this.watchPanel.render(this.watchlist, this.watchedFlightsByEntry);
-  }
-
-  /** Executa uma operação do repositório e atualiza mapa, tabela e aba (erros sobem para o painel). */
-  _changeWatchlist(operation) {
-    operation();
-    this.watchlist = watchlistRepository.list();
-    // Um voo cadastrado que já está no radar não dispara aviso: o usuário acabou de vê-lo
-    this._applyWatchlist({ announceArrivals: false });
-    this.radar.updateFlights(this._flightsForSelectedAirline());
-    this.renderFlightsTable();
-    this.watchPanel.render(this.watchlist, this.watchedFlightsByEntry);
-  }
-
-  /** Marca os voos monitorados da leitura atual e avisa os que acabaram de aparecer. */
-  _applyWatchlist({ announceArrivals }) {
-    const { watched, arrivals } = this.watchDetector.process(this.flights, this.watchlist);
-    this.watchedFlightsByEntry = new Map();
-    for (const flight of this.flights) {
-      const entries = watched.get(flight.hex);
-      flight.watched = Boolean(entries);
-      entries?.forEach((entry) => {
-        if (!this.watchedFlightsByEntry.has(entry.id)) this.watchedFlightsByEntry.set(entry.id, flight);
-      });
-    }
-    if (!announceArrivals) return;
-
-    const announced = new Set();
-    for (const { flight, entry } of arrivals) {
-      if (!entry.notify || announced.has(flight.hex)) continue;
-      announced.add(flight.hex);
-      this.dispatcher.announceWatchedFlight(flight, entry);
-    }
   }
 
   switchTab(tabName) {
@@ -509,11 +456,9 @@ export class FlightOnTimeApp {
     setSourceIndicator("Simulação Ativa (CB SBBR)", SourceMode.SIM);
     this.renderMetars(this.sim.getSimulatedMetars());
 
-    this.watchDetector.reset();
     this.sim.generateInitialFrames().forEach((frame) => {
       this.flights = this.tracker.processSnapshot(frame, (alert) => this._handleNewAlert(alert));
     });
-    this._applyWatchlist({ announceArrivals: true });
     this._refreshViews();
     this.switchTab("alerts");
     this.simTimer = setInterval(() => this._runSimTick(), SIM_TICK_MS);
@@ -523,7 +468,6 @@ export class FlightOnTimeApp {
     this.sim.stop();
     this._stopSimTimer();
     this.tracker.reset();
-    this.watchDetector.reset();
     this._hideBanner();
     this.startLiveMode();
   }
@@ -542,7 +486,6 @@ export class FlightOnTimeApp {
   // ---------------------------------------------------------------------------
   _processSnapshot(aircraft) {
     this.flights = this.tracker.processSnapshot(aircraft, (alert) => this._handleNewAlert(alert));
-    this._applyWatchlist({ announceArrivals: true });
     this._refreshViews();
   }
 
@@ -572,7 +515,6 @@ export class FlightOnTimeApp {
     this.renderAlerts();
     if (this.activeTab === "flights") this.renderFlightsTable();
     else this.flightsTableDirty = true;
-    this.watchPanel.render(this.watchlist, this.watchedFlightsByEntry);
 
     const selected = this.selectedHex && this.flights.find((fl) => fl.hex === this.selectedHex);
     if (selected) renderSelectedFlight(selected);
