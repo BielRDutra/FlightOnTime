@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test worker/test/",
+    "test": "node --test \"worker/test/*.test.js\"",
     "catalog": "node tools/build-airport-catalog.mjs"
   },
   "devDependencies": {
