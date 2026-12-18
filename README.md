@@ -12,7 +12,7 @@ Aplicativo Web / PWA de monitoramento aéreo em tempo real para **os aeroportos 
   - **Satélite Aviônico** (padrão), **Relevo 3D**, **Relevo Curvas**, **Topográfico**, **ATC Escuro** e **Ruas Claro** (Esri e OpenTopoMap, com os créditos exigidos no canto do mapa), além de fallback em Canvas HTML5 para uso offline.
   - Pistas da base com cones de aproximação de 10 NM (quando as duas cabeceiras têm coordenadas medidas), anéis de alcance (`30`, `87` e `180` NM), silhuetas SVG por porte da aeronave e trilhas coloridas por altitude.
 - **Três fontes ADS-B em paralelo**:
-  - **Flightradar24** (maior cobertura no Brasil e origem/destino dos voos), **[adsb.fi](https://adsb.fi)** e **[adsb.lol](https://adsb.lol)** (ODbL 1.0), num raio de 250 NM da base (`/api/adsb?base=ICAO`), com deduplicação por ICAO hex/callsign e conversão de rotas IATA → ICAO. Os créditos aparecem no canto do mapa.
+  - **Flightradar24** (maior cobertura no Brasil e origem/destino dos voos), **[adsb.fi](https://adsb.fi)** e **[adsb.lol](https://adsb.lol)** (ODbL 1.0), num raio de 250 NM da base (`/api/adsb?base=ICAO`), com deduplicação por ICAO hex/callsign e conversão de rotas IATA → ICAO. Os créditos aparecem no canto do mapa. A adsb.fi recusa pedidos vindos do Cloudflare (HTTP 403), então no site publicado o radar usa FR24 + adsb.lol; o app Android consulta as três direto do celular.
   - O feed do Flightradar24 usado aqui não é a API oficial (paga); o uso segue por conta e risco do dono do app.
   - A adsb.lol permite 500 consultas/dia por IP sem chave: defina o segredo `ADSBLOL_API_KEY` (chave gratuita em https://www.adsb.lol/mmb). Quando uma fonte responde 429, ela fica em pausa pelo tempo pedido e as outras seguem.
 - **METAR ao Vivo (`AviationWeather`)**:

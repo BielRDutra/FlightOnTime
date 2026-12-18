@@ -87,7 +87,8 @@ const ROUTES = {
   "GET /api/atc-stream": (req, url) => streamAtc(req, url),
   "GET /api/apk-status": async (_req, url) =>
     json(await services.apk.getStatus(url.origin, ["1", "true", "yes"].includes(url.searchParams.get("sync") || ""))),
-  [`GET /${APK_FILENAME}`]: () => services.apk.downloadResponse()
+  [`GET /${APK_FILENAME}`]: () => services.apk.downloadResponse(),
+  [`HEAD /${APK_FILENAME}`]: () => services.apk.downloadResponse()
 };
 const UNLIMITED = new Set(["GET /api/health", "HEAD /api/health"]);
 
