@@ -6,7 +6,7 @@
  */
 
 /* global L */
-import { AIRPORTS_LOOKUP, IATA_BY_ICAO, MONITORED_AIRPORTS, SBBR, SBBR_RUNWAY_HEADING_11, SBBR_RUNWAY_HEADING_29 } from "../../config/airports.js";
+import { AIRPORTS_LOOKUP, IATA_BY_ICAO, MONITORED_AIRPORTS, SBBR } from "../../config/airports.js";
 import { getAlertMeta, isAlertStatus } from "../../config/alerts.js";
 import {
   APPROACH_CONE_HALF_ANGLE_DEG,
@@ -181,12 +181,15 @@ export class LeafletRadar {
     L.marker(latLon, { interactive: false, icon: L.divIcon({ className: "ring-label-icon", html }) }).addTo(this.staticLayer);
   }
 
-  /** Pista, eixos estendidos e cones de aproximação nas duas cabeceiras. */
+  /**
+   * Pista, eixos estendidos e cones de aproximação nas duas cabeceiras.
+   * O rumo vem das próprias cabeceiras, para o eixo continuar exatamente a pista.
+   */
   _drawRunway(rwy) {
     L.polyline([[rwy.lat1, rwy.lon1], [rwy.lat2, rwy.lon2]], { color: RUNWAY_COLOR, weight: 3.5, opacity: 0.95 })
       .addTo(this.staticLayer);
-    this._drawApproach(rwy.lat1, rwy.lon1, SBBR_RUNWAY_HEADING_29);
-    this._drawApproach(rwy.lat2, rwy.lon2, SBBR_RUNWAY_HEADING_11);
+    this._drawApproach(rwy.lat1, rwy.lon1, bearingDeg(rwy.lat2, rwy.lon2, rwy.lat1, rwy.lon1));
+    this._drawApproach(rwy.lat2, rwy.lon2, bearingDeg(rwy.lat1, rwy.lon1, rwy.lat2, rwy.lon2));
   }
 
   _drawApproach(lat, lon, outboundHeading) {

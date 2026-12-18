@@ -13,10 +13,12 @@ export const SBBR = Object.freeze({
   lat: -15.8711,
   lon: -47.9186,
   elevFt: 3497,
-  // Pistas reais aproximadas 11L/29R (Norte) e 11R/29L (Sul)
+  // Cabeceiras 11L/29R (Norte) e 11R/29L (Sul), medidas na imagem de satélite
+  // (ponto 1 = cabeceira 11, a oeste; ponto 2 = cabeceira 29, a leste).
+  // A pista norte é mais curta e começa mais a leste que a sul.
   runways: Object.freeze([
-    { name1: "11L", name2: "29R", lat1: -15.8628, lon1: -47.9348, lat2: -15.8616, lon2: -47.9049, trueHdg1: 88, trueHdg2: 268 },
-    { name1: "11R", name2: "29L", lat1: -15.8794, lon1: -47.9372, lat2: -15.8781, lon2: -47.9064, trueHdg1: 88, trueHdg2: 268 }
+    { name1: "11L", name2: "29R", lat1: -15.86355, lon1: -47.92760, lat2: -15.86174, lon2: -47.89921 },
+    { name1: "11R", name2: "29L", lat1: -15.88063, lon1: -47.94006, lat2: -15.87877, lon2: -47.91064 }
   ])
 });
 

@@ -5,7 +5,7 @@
 import { MONITORED_AIRPORTS, SBBR } from "../../config/airports.js";
 import { getAlertMeta, isAlertStatus } from "../../config/alerts.js";
 import { RANGE_RINGS_NM } from "../../config/map-layers.js";
-import { DEG2RAD, NM_PER_DEGREE_LAT, projectPoint } from "../../utils/geo.js";
+import { bearingDeg, DEG2RAD, NM_PER_DEGREE_LAT, projectPoint } from "../../utils/geo.js";
 
 /** Raio visível (NM) e fator de margem. */
 const VIEW_RADIUS_NM = 115;
@@ -126,8 +126,9 @@ function drawRunways(ctx, project) {
     ctx.lineTo(p2.x, p2.y);
     ctx.stroke();
 
-    const coneLeft = project(...projectPoint(rwy.lat1, rwy.lon1, 261, 10));
-    const coneRight = project(...projectPoint(rwy.lat1, rwy.lon1, 275, 10));
+    const outbound = bearingDeg(rwy.lat2, rwy.lon2, rwy.lat1, rwy.lon1);
+    const coneLeft = project(...projectPoint(rwy.lat1, rwy.lon1, outbound - 7, 10));
+    const coneRight = project(...projectPoint(rwy.lat1, rwy.lon1, outbound + 7, 10));
     ctx.fillStyle = "rgba(6, 182, 212, 0.12)";
     ctx.beginPath();
     ctx.moveTo(p1.x, p1.y);
