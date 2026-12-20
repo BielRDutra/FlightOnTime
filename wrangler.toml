@@ -20,8 +20,9 @@ enabled = true
 #   npx wrangler secret put ADSBLOL_API_KEY
 
 # Banco do painel de administração. O site público só LÊ estações e avisos
-# (sem banco, usa a lista embutida). Criar: npx wrangler d1 create flight-on-time
+# (sem banco ou sem tabelas, usa a lista embutida). Tabelas: npm run db:migrate
 [[d1_databases]]
 binding = "DB"
 database_name = "flight-on-time"
+database_id = "a2ec0e6b-692f-458d-8281-45e611de69e0"
 migrations_dir = "worker/migrations"

@@ -64,12 +64,10 @@ npm run dev:admin                # painel em http://127.0.0.1:8788
 
 ### Colocar em produção
 
-1. Criar o banco e as tabelas:
+1. Criar as tabelas no banco (o banco `flight-on-time` já existe e está ligado nos dois arquivos de configuração):
    ```bash
-   npx wrangler d1 create flight-on-time
    npm run db:migrate
    ```
-   Copie o `database_id` mostrado para os dois arquivos (`wrangler.toml` e `wrangler.admin.toml`) e publique o site de novo (`npm run deploy`).
 2. Publicar o painel: `npm run deploy:admin` (endereço `https://flight-on-time-admin.<sua-conta>.workers.dev`).
 3. Proteger com o **Cloudflare Access** (Zero Trust, grátis até 50 pessoas): no painel do Cloudflare, abra o Worker `flight-on-time-admin` → Settings → Domains & Routes → `workers.dev` → **Enable Cloudflare Access**, e deixe só o seu e-mail na política. Anote o **Application Audience (AUD)** e o domínio da equipe (`suaequipe.cloudflareaccess.com`).
 4. Informar esses dados ao painel (segredos, nunca no repositório):

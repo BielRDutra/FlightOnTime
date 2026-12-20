@@ -23,6 +23,7 @@ run_worker_first = true
 [[d1_databases]]
 binding = "DB"
 database_name = "flight-on-time"
+database_id = "a2ec0e6b-692f-458d-8281-45e611de69e0"
 migrations_dir = "worker/migrations"
 
 [observability]
