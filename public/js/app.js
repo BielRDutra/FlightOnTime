@@ -3,8 +3,10 @@
  */
 
 import { ALL_AIRLINE_CATEGORIES, ALL_FILTER, COMMERCIAL_AIRLINE_CATEGORIES, getAirlineCategory } from "./config/airlines.js";
+import { applyStationCatalog } from "./config/atc-channels.js";
 import { BASE } from "./config/base-airport.js";
 import { fetchAircraft } from "./data/adsb-repository.js";
+import { fetchAtcStations, fetchNotices } from "./data/catalog-repository.js";
 import { fetchMetars } from "./data/metar-repository.js";
 import { fetchMissingRoutes } from "./data/route-repository.js";
 import { settingsRepository } from "./data/settings-repository.js";
@@ -31,16 +33,18 @@ import {
 import { applyBaseLabels } from "./ui/base-labels.js";
 import { BasePicker } from "./ui/base-picker.js";
 import { InitialLoader } from "./ui/initial-loader.js";
+import { NoticeBar } from "./ui/notice-bar.js";
 import { bindMapControls, renderMapControls } from "./ui/map-panel.js";
 import { RadarMapController } from "./ui/map/radar-map.js";
 import { bindMetarStripScroll, renderActiveRunway, renderMetarOffline, renderMetarStrip } from "./ui/metar-panel.js";
 import { bindRulesPanel, renderRulesPanel } from "./ui/rules-panel.js";
 import { hideSelectedFlight, renderSelectedFlight } from "./ui/selected-flight-card.js";
-import { byId, onClick, queryAll, setText } from "./utils/dom.js";
+import { byId, isHttpOrigin, onClick, queryAll, setText } from "./utils/dom.js";
 import { formatTime } from "./utils/format.js";
 
 const SIM_TICK_MS = 1500;
 const METAR_REFRESH_MS = 120000;
+const NOTICE_REFRESH_MS = 300000;
 const DUCK_ON_ALERT_MS = 5000;
 /** Espera o usuário parar de digitar antes de filtrar a tabela. */
 const SEARCH_DEBOUNCE_MS = 120;
@@ -121,9 +125,28 @@ export class FlightOnTimeApp {
     this.apkModal = new ApkModal();
     this.wakeLock = new ScreenWakeLock(() => this.settings.keepScreenOn);
 
+    this.noticeBar = new NoticeBar();
+
     this._bindUI();
     registerServiceWorker();
     this.startLiveMode();
+    this._loadPublishedCatalog();
+  }
+
+  /**
+   * Estações e avisos publicados no painel de administração. Sem servidor
+   * (ou com erro), o app segue com a lista embutida e sem avisos.
+   */
+  _loadPublishedCatalog() {
+    if (!isHttpOrigin()) return;
+    fetchAtcStations()
+      .then((stations) => {
+        if (applyStationCatalog(stations)) this.atcRadio.refreshStations();
+      })
+      .catch(() => { /* mantém a lista embutida */ });
+    const loadNotices = () => fetchNotices().then((n) => this.noticeBar.show(n)).catch(() => {});
+    loadNotices();
+    setInterval(loadNotices, NOTICE_REFRESH_MS);
   }
 
   // ---------------------------------------------------------------------------

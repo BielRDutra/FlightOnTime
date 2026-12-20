@@ -1,0 +1,5 @@
+# Copie para .dev.vars (que não vai para o Git) para testar o painel localmente.
+# O modo de desenvolvimento só funciona em localhost e nunca é publicado.
+ADMIN_DEV_MODE=1
+ADMIN_DEV_EMAIL=admin@exemplo.com
+# ADSBLOL_API_KEY=

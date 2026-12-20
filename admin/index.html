@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Flight on time — Administração</title>
+  <link rel="stylesheet" href="/admin.css" />
+  <script type="module" src="/admin.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Flight on time · Administração</h1>
+      <p class="muted">Estações VHF e avisos que aparecem no site.</p>
+    </div>
+    <div class="session">
+      <span id="sessionEmail" class="muted">Verificando login…</span>
+      <a class="btn btn-ghost" href="/cdn-cgi/access/logout">Sair</a>
+    </div>
+  </header>
+
+  <div id="flash" class="flash hidden" role="status" aria-live="polite"></div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" type="button" role="tab" data-tab="stations" aria-selected="true">Estações VHF</button>
+    <button class="tab" type="button" role="tab" data-tab="notices" aria-selected="false">Avisos</button>
+    <button class="tab" type="button" role="tab" data-tab="audit" aria-selected="false">Auditoria</button>
+  </nav>
+
+  <main>
+    <!-- Estações -->
+    <section id="panel-stations" class="panel" role="tabpanel">
+      <div class="panel-head">
+        <h2>Estações VHF</h2>
+        <button id="btnNewStation" class="btn" type="button">+ Nova estação</button>
+      </div>
+      <table class="grid">
+        <thead><tr><th>Ordem</th><th>ID</th><th>Região</th><th>Nome</th><th>Frequência</th><th>Ativa</th><th></th></tr></thead>
+        <tbody id="stationRows"></tbody>
+      </table>
+
+      <form id="stationForm" class="card hidden" novalidate>
+        <h3 id="stationFormTitle">Nova estação</h3>
+        <div class="fields">
+          <label>ID <small>(A–Z, 0–9 e _; ex.: BSB_1285)</small>
+            <input name="id" required maxlength="24" pattern="[A-Z0-9_]{3,24}" autocomplete="off" />
+          </label>
+          <label>Região <small>(2 a 4 letras; ex.: BSB)</small>
+            <input name="region" required maxlength="4" pattern="[A-Za-z]{2,4}" autocomplete="off" />
+          </label>
+          <label>Nome
+            <input name="name" required minlength="2" maxlength="60" autocomplete="off" />
+          </label>
+          <label>Descrição
+            <input name="description" maxlength="80" autocomplete="off" />
+          </label>
+          <label>Frequência (MHz) <small>(118.000 a 136.975)</small>
+            <input name="freq" required pattern="\d{3}\.\d{3}" placeholder="128.500" autocomplete="off" />
+          </label>
+          <label>Ordem <small>(0 a 999)</small>
+            <input name="sort_order" type="number" min="0" max="999" step="1" value="100" />
+          </label>
+          <label class="wide">Link do áudio <small>(somente https, domínio público)</small>
+            <input name="stream_url" type="url" required maxlength="300" placeholder="https://..." autocomplete="off" />
+          </label>
+          <label class="check"><input name="enabled" type="checkbox" checked /> Ativa no site</label>
+        </div>
+        <p class="form-error hidden" data-form-error></p>
+        <div class="actions">
+          <button class="btn" type="submit">Salvar</button>
+          <button class="btn btn-ghost" type="button" data-cancel>Cancelar</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Avisos -->
+    <section id="panel-notices" class="panel hidden" role="tabpanel">
+      <div class="panel-head">
+        <h2>Avisos no site</h2>
+        <button id="btnNewNotice" class="btn" type="button">+ Novo aviso</button>
+      </div>
+      <table class="grid">
+        <thead><tr><th>Título</th><th>Nível</th><th>Ativo</th><th>Período</th><th></th></tr></thead>
+        <tbody id="noticeRows"></tbody>
+      </table>
+
+      <form id="noticeForm" class="card hidden" novalidate>
+        <h3 id="noticeFormTitle">Novo aviso</h3>
+        <div class="fields">
+          <label class="wide">Título
+            <input name="title" required minlength="3" maxlength="80" autocomplete="off" />
+          </label>
+          <label class="wide">Mensagem <small>(até 500 caracteres)</small>
+            <textarea name="message" required minlength="3" maxlength="500" rows="4"></textarea>
+          </label>
+          <label>Nível
+            <select name="level">
+              <option value="info">Informação</option>
+              <option value="warning">Atenção</option>
+              <option value="critical">Crítico</option>
+            </select>
+          </label>
+          <label>Início <small>(opcional)</small>
+            <input name="starts_at" type="datetime-local" />
+          </label>
+          <label>Fim <small>(opcional)</small>
+            <input name="ends_at" type="datetime-local" />
+          </label>
+          <label class="check"><input name="active" type="checkbox" checked /> Ativo</label>
+        </div>
+        <p class="form-error hidden" data-form-error></p>
+        <div class="actions">
+          <button class="btn" type="submit">Salvar</button>
+          <button class="btn btn-ghost" type="button" data-cancel>Cancelar</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Auditoria -->
+    <section id="panel-audit" class="panel hidden" role="tabpanel">
+      <div class="panel-head">
+        <h2>Auditoria</h2>
+        <button id="btnReloadAudit" class="btn btn-ghost" type="button">Atualizar</button>
+      </div>
+      <p class="muted">Toda criação, edição e exclusão fica registrada com quem fez e quando.</p>
+      <table class="grid">
+        <thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Registro</th><th>Detalhes</th></tr></thead>
+        <tbody id="auditRows"></tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>

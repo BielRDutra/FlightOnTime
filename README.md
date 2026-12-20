@@ -49,6 +49,38 @@ npm test         # testes do servidor
 
 Deploy automático: o workflow **Deploy Cloudflare** publica a cada push no `main` quando os segredos `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` existem no repositório (Settings → Secrets and variables → Actions). Sem eles, o workflow só roda os testes.
 
+## Painel de Administração (CRUD)
+
+Um segundo Worker (`flight-on-time-admin`, em outro endereço) permite **criar, editar e excluir** as **estações VHF** do rádio e os **avisos** que aparecem no topo do site, com **auditoria** de tudo (quem, o quê e quando). Os dados ficam num banco **Cloudflare D1** (gratuito). O site público só **lê** esses dados e, sem banco, usa a lista embutida de estações.
+
+### Testar localmente
+
+```bash
+cp .dev.vars.example .dev.vars   # modo local: libera o painel só em localhost
+npm run db:migrate:local         # cria as tabelas no banco local
+npm run dev                      # site em http://127.0.0.1:8787
+npm run dev:admin                # painel em http://127.0.0.1:8788
+```
+
+### Colocar em produção
+
+1. Criar o banco e as tabelas:
+   ```bash
+   npx wrangler d1 create flight-on-time
+   npm run db:migrate
+   ```
+   Copie o `database_id` mostrado para os dois arquivos (`wrangler.toml` e `wrangler.admin.toml`) e publique o site de novo (`npm run deploy`).
+2. Publicar o painel: `npm run deploy:admin` (endereço `https://flight-on-time-admin.<sua-conta>.workers.dev`).
+3. Proteger com o **Cloudflare Access** (Zero Trust, grátis até 50 pessoas): no painel do Cloudflare, abra o Worker `flight-on-time-admin` → Settings → Domains & Routes → `workers.dev` → **Enable Cloudflare Access**, e deixe só o seu e-mail na política. Anote o **Application Audience (AUD)** e o domínio da equipe (`suaequipe.cloudflareaccess.com`).
+4. Informar esses dados ao painel (segredos, nunca no repositório):
+   ```bash
+   npx wrangler secret put ACCESS_TEAM_DOMAIN -c wrangler.admin.toml
+   npx wrangler secret put ACCESS_AUD -c wrangler.admin.toml
+   npx wrangler secret put ADMIN_EMAILS -c wrangler.admin.toml
+   ```
+
+Sem os três segredos o painel responde **503 e fica fechado**.
+
 ## Aplicativo Android Nativo (`.apk` Autônomo)
 
 A pasta `android/` contém um aplicativo Android nativo em Kotlin que roda **100% no celular** sem precisar manter o PC ligado (consulta diretamente Flightradar24, ADSB.fi, ADSB.lol, AviationWeather e os fluxos VHF reais em segundo plano, além de enviar notificações nativas do Android).
@@ -62,14 +94,19 @@ A pasta `android/` contém um aplicativo Android nativo em Kotlin que roda **100
 
 ## Estrutura de Arquivos
 
-- `wrangler.toml` e `package.json` — Configuração do Cloudflare Worker e scripts (`dev`, `deploy`, `test`, `catalog`).
+- `wrangler.toml` e `package.json` — Configuração do Cloudflare Worker e scripts (`dev`, `deploy`, `test`, `catalog`, `dev:admin`, `deploy:admin`, `db:migrate`).
+- `wrangler.admin.toml` e `admin/` — Worker e página do painel de administração.
 - `worker/src/` — Servidor (API) em JavaScript:
   - `index.js` — Roteador: tabela "MÉTODO caminho" → ação, limite de requisições e repasse do resto para os arquivos estáticos.
   - `config.js` — Constantes (limites, tempos de cache, cabeçalhos de segurança, links do APK).
   - `infra/` — Respostas e chamadas HTTP, cache em memória com validade e limitadores (taxa e streams).
   - `domain/airports.js` — Área monitorada por base, estações METAR e IATA → ICAO (usa o mesmo catálogo do Web App).
-  - `services/` — Um serviço por recurso: `adsb-service` (+ `adsb-normalizers`), `metar-service`, `route-service`, `atc-service` (status e repasse do áudio VHF) e `apk-service` (status e link da release).
-- `worker/test/` — Testes do servidor (`npm test`, com o executor nativo do Node).
+  - `admin.js` — Worker do painel: login, rotas do CRUD (`/api/admin/*`) e entrega da página do painel.
+  - `domain/admin-records.js` — Regras e validação das estações e avisos (inclusive o filtro de links seguros).
+  - `data/admin-repository.js` — Consultas ao banco D1 (sempre com parâmetros) e auditoria no mesmo lote de cada alteração.
+  - `services/` — Um serviço por recurso: `adsb-service` (+ `adsb-normalizers`), `metar-service`, `route-service`, `atc-service` (status e repasse do áudio VHF), `station-catalog` (estações e avisos publicados, com lista embutida de reserva) e `apk-service` (status e link da release).
+- `worker/migrations/` — Tabelas do banco D1 (estações, avisos e auditoria).
+- `worker/test/` — Testes do servidor e do painel (`npm test`, com o executor nativo do Node; o D1 é simulado com o SQLite do Node).
 - `public/` — Web App / PWA servido como estático:
   - `index.html`, `styles.css`, `manifest.json`, `sw.js`, ícones e `_headers` (cabeçalhos de segurança dos estáticos).
   - `js/` — Front-end em módulos ES nativos (sem etapa de build), carregado por `js/main.js`:
@@ -97,3 +134,12 @@ A pasta `android/` contém um aplicativo Android nativo em Kotlin que roda **100
 - Limite de requisições por IP nas rotas `/api/*` (120/min) e de 2 streams VHF simultâneos por IP; o corpo do `POST /api/routes` é validado (tipo, tamanho, callsign e coordenadas).
 - Segredos (como `ADSBLOL_API_KEY`) ficam no Cloudflare (`wrangler secret`), nunca no repositório.
 - Dados das APIs externas são escapados antes de entrar no HTML (proteção contra XSS) e o Leaflet é carregado com verificação de integridade (SRI).
+- **Painel de administração:**
+  - Fica num Worker separado; o site público não tem nenhuma rota de escrita.
+  - Login pelo Cloudflare Access, e o Worker confere o token por conta própria: assinatura RS256, emissor, público (AUD), validade e lista `ADMIN_EMAILS`. Sem configuração, o painel fica fechado (503).
+  - Toda requisição passa pelo login, inclusive a página do painel.
+  - Alterações exigem mesma origem e JSON (proteção contra CSRF) e têm limite de 60 por minuto por pessoa.
+  - Todos os campos são validados (tamanho, formato, faixa de frequência), e as consultas SQL usam parâmetros, sem montar texto.
+  - Links de áudio só são aceitos em https com domínio público (sem IP, localhost ou rede interna), conferidos de novo na leitura.
+  - Edições simultâneas são recusadas (409) em vez de uma apagar a outra, e cada alteração grava a auditoria na mesma transação.
+  - A página do painel tem CSP rígida (sem script externo nem embutido), não guarda cache e não é indexada.

@@ -8,13 +8,14 @@ import {
   ATC_CHANNELS,
   BSB_SCAN_CHANNELS,
   CUSTOM_STREAM_CHANNEL,
-  DEFAULT_CHANNEL,
-  STREAM_FREQ_LABEL
+  STREAM_FREQ_LABEL,
+  fallbackChannelId
 } from "../../config/atc-channels.js";
 import { fetchAtcStationsStatus } from "../../data/server-status-repository.js";
 import { byId, isHttpOrigin, on, onClick, queryAll, setActiveByData, setText } from "../../utils/dom.js";
 import { clamp, sanitizeStreamUrl } from "../../utils/format.js";
 import { RadioLog } from "./radio-log.js";
+import { renderStationLists } from "./station-list-view.js";
 import { renderTelemetryHud, SpectrumView } from "./spectrum-view.js";
 import { VhfAudioGraph } from "./vhf-audio-graph.js";
 import { downloadBlob, encodeWavMono16 } from "./wav-export.js";
@@ -55,9 +56,9 @@ export class AtcRadioController {
     this.onRequestTab = hooks.onRequestTab || (() => {});
 
     // Canal e reprodução
-    this.channel = DEFAULT_CHANNEL;
-    this.freqDisplay = ATC_CHANNELS[DEFAULT_CHANNEL].freq;
-    this.stationLabel = ATC_CHANNELS[DEFAULT_CHANNEL].label;
+    this.channel = fallbackChannelId();
+    this.freqDisplay = ATC_CHANNELS[this.channel].freq;
+    this.stationLabel = ATC_CHANNELS[this.channel].label;
     this.customUrl = "";
     this.isPlaying = false;
     this.isReplaying = false;
@@ -106,6 +107,7 @@ export class AtcRadioController {
     this.watchdogTimer = null;
     this.scannerTimer = null;
 
+    renderStationLists(this.channel);
     this._bindControls();
     this._attachElementHandlers(this.audioEl, false);
     this._attachElementHandlers(this.directAudioEl, true);
@@ -153,22 +155,20 @@ export class AtcRadioController {
     on("atcBgChannelSelect", "change", (e) => this._onChannelSelectChange(e.target.value));
     onClick("btnAtcBgNext", () => this._tuneNextChannel());
 
-    queryAll(".atc-channel-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const channel = btn.dataset.channel;
-        const preset = ATC_CHANNELS[channel];
-        this._tuneManually(channel, preset ? preset.freq : (btn.dataset.freq || STREAM_FREQ_LABEL),
-          preset ? preset.label : "Stream Externo", channel !== CUSTOM_STREAM_CHANNEL);
-      });
+    // Delegação: as listas são redesenhadas quando chega o catálogo do servidor
+    on("atcChannelGrid", "click", (e) => {
+      const btn = e.target.closest(".atc-channel-btn");
+      if (!btn) return;
+      const channel = btn.dataset.channel;
+      const preset = ATC_CHANNELS[channel];
+      if (!preset && channel !== CUSTOM_STREAM_CHANNEL) return;
+      this._tuneManually(channel, preset ? preset.freq : STREAM_FREQ_LABEL,
+        preset ? preset.label : "Stream Externo", channel !== CUSTOM_STREAM_CHANNEL);
     });
 
-    queryAll(".freq-row").forEach((row) => {
-      row.addEventListener("click", () => {
-        const channel = row.dataset.channel || DEFAULT_CHANNEL;
-        const preset = ATC_CHANNELS[channel];
-        this._tuneManually(channel, preset ? preset.freq : (row.dataset.freq || "128.500"),
-          preset ? preset.label : (row.dataset.label || "Frequência VHF"), true);
-      });
+    on("atcFreqRows", "click", (e) => {
+      const preset = ATC_CHANNELS[e.target.closest(".freq-row")?.dataset.channel];
+      if (preset) this._tuneManually(preset.id, preset.freq, preset.label, true);
     });
 
     onClick("btnAtcPlayUrl", () => {
@@ -418,11 +418,13 @@ export class AtcRadioController {
     const sinceLastVoice = this.lastTxTimestamp ? now - this.lastTxTimestamp : Infinity;
     if (now - this.scanLastSwitchTs < SCANNER_MIN_DWELL_MS || sinceLastVoice < SCANNER_VOICE_HOLD_MS) return;
 
-    const candidates = this.scanScope === "all" ? this._onlineChannels(2) : BSB_SCAN_CHANNELS;
+    const bsb = BSB_SCAN_CHANNELS.filter((id) => ATC_CHANNELS[id]);
+    const candidates = this.scanScope === "all" || bsb.length < 2 ? this._onlineChannels(2) : bsb;
     const next = candidates[(candidates.indexOf(this.channel) + 1) % candidates.length];
     if (!next || next === this.channel) return;
 
     const preset = ATC_CHANNELS[next];
+    if (!preset) return;
     this.scanLastSwitchTs = now;
     this.log.add("SCANNER", `Alternando escuta para ${preset.freq} MHz...`);
     this.selectChannel(next, preset.freq, preset.label);
@@ -431,6 +433,18 @@ export class AtcRadioController {
   // ---------------------------------------------------------------------------
   // Saúde dos receptores
   // ---------------------------------------------------------------------------
+  /**
+   * Redesenha as listas depois que o catálogo de estações mudou. Se o canal
+   * atual sumiu (excluído no painel), passa para o canal padrão.
+   */
+  refreshStations() {
+    if (this.channel !== CUSTOM_STREAM_CHANNEL && !ATC_CHANNELS[this.channel]) this.selectChannel(fallbackChannelId());
+    renderStationLists(this.channel);
+    setActiveByData(".atc-channel-btn", "channel", this.channel);
+    this._syncUI();
+    this.checkStationsHealth();
+  }
+
   async checkStationsHealth(force = false) {
     if (!isHttpOrigin()) return;
     const pills = queryAll("[data-health-station]");
@@ -651,7 +665,7 @@ export class AtcRadioController {
         this.customUrl = sanitizeStreamUrl(typed);
       } else {
         this.log.add("STREAM", "Cole um link de stream MP3/YouTube no campo acima ou escolha uma frequência real de Brasília.");
-        this.selectChannel(DEFAULT_CHANNEL);
+        this.selectChannel(fallbackChannelId());
       }
     }
 
@@ -752,7 +766,7 @@ export class AtcRadioController {
 
     if (this.channel === CUSTOM_STREAM_CHANNEL && this.customUrl && this._startCustomStream()) return;
 
-    const preset = ATC_CHANNELS[this.channel] || ATC_CHANNELS[DEFAULT_CHANNEL];
+    const preset = ATC_CHANNELS[this.channel] || ATC_CHANNELS[fallbackChannelId()];
     this.log.add(`${preset.freq} MHz`, `Conectando ao receptor VHF real: ${preset.label}...`);
 
     if (!this.usingDirectFallback && this.audioEl && isHttpOrigin()) {

@@ -1,0 +1,29 @@
+# Painel de administração do Flight on time: Worker separado do site público,
+# protegido pelo Cloudflare Access. É o único que altera o banco.
+# Deploy: npm run deploy:admin   |   Local: npm run dev:admin
+#
+# Configuração obrigatória (segredos, nunca no repositório):
+#   npx wrangler secret put ACCESS_TEAM_DOMAIN -c wrangler.admin.toml   (ex.: suaequipe.cloudflareaccess.com)
+#   npx wrangler secret put ACCESS_AUD -c wrangler.admin.toml           (Application Audience do Access)
+#   npx wrangler secret put ADMIN_EMAILS -c wrangler.admin.toml         (e-mails autorizados, separados por vírgula)
+# Sem esses três valores o painel responde 503 (fica fechado).
+name = "flight-on-time-admin"
+main = "worker/src/admin.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./admin"
+binding = "ASSETS"
+not_found_handling = "none"
+# Toda requisição passa pelo Worker (login) antes de qualquer arquivo
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "flight-on-time"
+migrations_dir = "worker/migrations"
+
+[observability]
+enabled = true

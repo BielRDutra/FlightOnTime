@@ -193,6 +193,9 @@
       <div class="last-update" id="lastUpdateLabel">Atualizando...</div>
     </section>
 
+    <!-- Avisos publicados no painel de administração -->
+    <div id="noticeBar" class="notice-bar hidden" aria-live="polite"></div>
+
     <!-- Banner de Alerta Crítico de Emergência -->
     <div id="criticalBanner" class="critical-banner hidden" role="alert">
       <div class="critical-banner-left">
@@ -288,14 +291,6 @@
             <div class="atc-bg-meta">
               <strong id="atcBgStation" class="hidden">BSB • 128.500 MHz</strong>
               <select id="atcBgChannelSelect" class="atc-bg-select" aria-label="Selecionar frequência da Torre/ATC" title="Trocar frequência ATC diretamente">
-                <option value="BSB_1285">BSB • 128.500 MHz — Centro Brasília</option>
-                <option value="BSB_1340">BSB • 134.000 MHz — Brasília Setor</option>
-                <option value="SP_1349">SP • 134.900 MHz — APP SP Setor 1</option>
-                <option value="SP_13385">SP • 133.850 MHz — APP SP Setor 2</option>
-                <option value="SP_12905">SP • 129.050 MHz — Controle SP</option>
-                <option value="SP_12045">SP • 120.450 MHz — Controle SP 2</option>
-                <option value="CWB_1351">CWB • 135.100 MHz — Centro Curitiba</option>
-                <option value="VCP_13625">VCP • 136.250 MHz — Campinas Pátio</option>
                 <option value="CUSTOM_STREAM">STREAM • URL Externa / Live</option>
               </select>
               <small id="atcBgStatus">Áudio real VHF em segundo plano desligado</small>
@@ -558,49 +553,8 @@
 
             <div class="rule-group">
               <h4>Receptores VHF Reais (Piloto ↔ Controle)</h4>
-              <div class="atc-channel-grid">
-                <button class="atc-channel-btn active" data-channel="BSB_1285" data-freq="128.500" type="button">
-                  <div class="atc-channel-top">
-                    <strong>Centro Brasília — 128.500 MHz</strong>
-                    <span class="atc-health-pill checking" data-health-station="BSB_1285">Testando...</span>
-                  </div>
-                  <small>Áudio VHF real • Área Brasília (ACC-BS)</small>
-                </button>
-                <button class="atc-channel-btn" data-channel="BSB_1340" data-freq="134.000" type="button">
-                  <div class="atc-channel-top">
-                    <strong>Brasília Setor — 134.000 MHz</strong>
-                    <span class="atc-health-pill checking" data-health-station="BSB_1340">Testando...</span>
-                  </div>
-                  <small>Áudio VHF real • Setor Brasília</small>
-                </button>
-                <button class="atc-channel-btn" data-channel="SP_1349" data-freq="134.900" type="button">
-                  <div class="atc-channel-top">
-                    <strong>Aproximação SP Setor 1 — 134.900 MHz</strong>
-                    <span class="atc-health-pill checking" data-health-station="SP_1349">Testando...</span>
-                  </div>
-                  <small>Áudio VHF real • APP São Paulo</small>
-                </button>
-                <button class="atc-channel-btn" data-channel="SP_12905" data-freq="129.050" type="button">
-                  <div class="atc-channel-top">
-                    <strong>Controle SP — 129.050 MHz</strong>
-                    <span class="atc-health-pill checking" data-health-station="SP_12905">Testando...</span>
-                  </div>
-                  <small>Áudio VHF real • Controle São Paulo</small>
-                </button>
-                <button class="atc-channel-btn" data-channel="CWB_1351" data-freq="135.100" type="button">
-                  <div class="atc-channel-top">
-                    <strong>Centro Curitiba — 135.100 MHz</strong>
-                    <span class="atc-health-pill checking" data-health-station="CWB_1351">Testando...</span>
-                  </div>
-                  <small>Áudio VHF real • ACC Curitiba</small>
-                </button>
-                <button class="atc-channel-btn" data-channel="VCP_13625" data-freq="136.250" type="button">
-                  <div class="atc-channel-top">
-                    <strong>Campinas Viracopos — 136.250 MHz</strong>
-                    <span class="atc-health-pill checking" data-health-station="VCP_13625">Testando...</span>
-                  </div>
-                  <small>Áudio VHF real • Pátio Azul / SBKP</small>
-                </button>
+              <div class="atc-channel-grid" id="atcChannelGrid">
+                <!-- Estações desenhadas por station-list-view.js -->
                 <button class="atc-channel-btn" data-channel="CUSTOM_STREAM" data-freq="STREAM" type="button">
                   <strong>URL Externa (LiveATC / YouTube / Icecast)</strong>
                   <small>Reproduz qualquer link de áudio externo em 2º plano</small>
@@ -629,15 +583,7 @@
                 <thead>
                   <tr><th>Órgão</th><th>Frequência</th><th>Status</th></tr>
                 </thead>
-                <tbody>
-                  <tr class="freq-row" data-channel="BSB_1285" data-freq="128.500" data-label="Centro Brasília (128.500 MHz)"><td>Centro Brasília</td><td>128.500 MHz</td><td><span class="atc-health-pill checking" data-health-station="BSB_1285">Testando...</span></td></tr>
-                  <tr class="freq-row" data-channel="BSB_1340" data-freq="134.000" data-label="Brasília Setor (134.000 MHz)"><td>Brasília Setor</td><td>134.000 MHz</td><td><span class="atc-health-pill checking" data-health-station="BSB_1340">Testando...</span></td></tr>
-                  <tr class="freq-row" data-channel="SP_1349" data-freq="134.900" data-label="Aproximação SP Setor 1 (134.900 MHz)"><td>APP SP Setor 1</td><td>134.900 MHz</td><td><span class="atc-health-pill checking" data-health-station="SP_1349">Testando...</span></td></tr>
-                  <tr class="freq-row" data-channel="SP_12905" data-freq="129.050" data-label="Controle SP (129.050 MHz)"><td>Controle SP</td><td>129.050 MHz</td><td><span class="atc-health-pill checking" data-health-station="SP_12905">Testando...</span></td></tr>
-                  <tr class="freq-row" data-channel="SP_12045" data-freq="120.450" data-label="Controle SP (120.450 MHz)"><td>Controle SP</td><td>120.450 MHz</td><td><span class="atc-health-pill checking" data-health-station="SP_12045">Testando...</span></td></tr>
-                  <tr class="freq-row" data-channel="CWB_1351" data-freq="135.100" data-label="Centro Curitiba (135.100 MHz)"><td>Centro Curitiba</td><td>135.100 MHz</td><td><span class="atc-health-pill checking" data-health-station="CWB_1351">Testando...</span></td></tr>
-                  <tr class="freq-row" data-channel="VCP_13625" data-freq="136.250" data-label="Campinas / SBKP (136.250 MHz)"><td>Campinas Pátio</td><td>136.250 MHz</td><td><span class="atc-health-pill checking" data-health-station="VCP_13625">Testando...</span></td></tr>
-                </tbody>
+                <tbody id="atcFreqRows"></tbody>
               </table>
             </div>
 

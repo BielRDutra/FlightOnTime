@@ -1,22 +1,12 @@
 /**
  * Receptores de fonia VHF (Icecast/MP3): status e repasse do áudio.
+ * A lista de estações vem do catálogo (banco do painel ou lista embutida).
  */
 
 import { ATC_STATUS_CACHE_TTL_MS, USER_AGENT } from "../config.js";
 import { KeyedTtlCache } from "../infra/cache.js";
 
 export const DEFAULT_STATION_ID = "BSB_1285";
-
-export const ATC_STREAMS = Object.freeze({
-  BSB_1285: "https://ssl1.transmissaodigital.com:20111/CENTROBRASILIA128.5RCB",
-  BSB_1340: "https://ssl1.transmissaodigital.com:20107/134.0RCB",
-  SP_12905: "https://ssl1.transmissaodigital.com:20111/CONTROLESP129.05RCB",
-  SP_12045: "https://ssl1.transmissaodigital.com:20103/CONTROLESP120.45RCB",
-  SP_1349: "https://ssl1.transmissaodigital.com:20106/APPSETOR1134.9RCB",
-  SP_13385: "https://ssl1.transmissaodigital.com:20106/APP133.85RCB",
-  CWB_1351: "https://ssl1.transmissaodigital.com:20016/rv135.1aeroescuta",
-  VCP_13625: "https://ssl1.transmissaodigital.com:20108/PATIOAZULCAMPINAS136.25RCB"
-});
 
 const PROBE_TIMEOUT_MS = 3500;
 const STREAM_CONNECT_TIMEOUT_MS = 20_000;
@@ -52,20 +42,20 @@ async function probeStation(stationId, url) {
 
 /** Recurso `/api/atc-status` (com cache) e abertura dos streams. */
 export class AtcService {
-  constructor({ stations = ATC_STREAMS, cacheTtlMs = ATC_STATUS_CACHE_TTL_MS } = {}) {
-    this.stations = stations;
+  /**
+   * @param {{catalog: {listStations: (env: object) => Promise<Array<{id: string, stream_url: string}>>}, cacheTtlMs?: number}} options
+   */
+  constructor({ catalog, cacheTtlMs = ATC_STATUS_CACHE_TTL_MS }) {
+    this.catalog = catalog;
     this.cache = new KeyedTtlCache(cacheTtlMs, { maxKeys: 1 });
   }
 
-  getStatus() {
+  getStatus(env) {
     return this.cache.getOrCompute("all", async () => {
-      const results = await Promise.all(Object.entries(this.stations).map(([id, url]) => probeStation(id, url)));
+      const stations = await this.catalog.listStations(env);
+      const results = await Promise.all(stations.map((s) => probeStation(s.id, s.stream_url)));
       return { ok: true, checked_at: Date.now() / 1000, stations: Object.fromEntries(results.map((r) => [r.station, r])) };
     });
-  }
-
-  findStreamUrl(stationId) {
-    return Object.hasOwn(this.stations, stationId) ? this.stations[stationId] : null;
   }
 
   /** Abre o stream de áudio; o corpo é repassado ao cliente sem passar pela CPU do Worker. */

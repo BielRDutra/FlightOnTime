@@ -2,7 +2,30 @@
  * Respostas HTTP e chamadas às APIs externas.
  */
 
-import { MAX_UPSTREAM_BYTES, SECURITY_HEADERS, USER_AGENT } from "../config.js";
+import { MAX_POST_BYTES, MAX_UPSTREAM_BYTES, SECURITY_HEADERS, USER_AGENT } from "../config.js";
+
+/** Erro que vira resposta HTTP com o status e a mensagem dados (sem detalhes internos). */
+export class HttpError extends Error {
+  constructor(status, message, extra = {}) {
+    super(message);
+    this.status = status;
+    this.extra = extra;
+  }
+}
+
+/** Corpo JSON de uma requisição, com tipo e tamanho conferidos. */
+export async function readJsonBody(request, maxBytes = MAX_POST_BYTES) {
+  const type = (request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+  if (type !== "application/json") throw new HttpError(415, "Content-Type deve ser application/json");
+  if (Number(request.headers.get("Content-Length") || 0) > maxBytes) throw new HttpError(413, "Corpo grande demais");
+  const text = await request.text();
+  if (text.length > maxBytes) throw new HttpError(413, "Corpo grande demais");
+  try {
+    return JSON.parse(text || "{}");
+  } catch {
+    throw new HttpError(400, "JSON inválido");
+  }
+}
 
 /** Erro de status HTTP de uma API externa (guarda o status e o Retry-After). */
 export class UpstreamError extends Error {

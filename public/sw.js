@@ -1,4 +1,4 @@
-const CACHE_NAME = "bsb-alternados-v25";
+const CACHE_NAME = "bsb-alternados-v26";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -16,6 +16,7 @@ const STATIC_ASSETS = [
   "/js/config/base-airport.js",
   "/js/config/map-layers.js",
   "/js/data/adsb-repository.js",
+  "/js/data/catalog-repository.js",
   "/js/data/http.js",
   "/js/data/metar-repository.js",
   "/js/data/local-document-repository.js",
@@ -39,6 +40,7 @@ const STATIC_ASSETS = [
   "/js/ui/atc/radio-log.js",
   "/js/ui/atc/ring-buffer.js",
   "/js/ui/atc/spectrum-view.js",
+  "/js/ui/atc/station-list-view.js",
   "/js/ui/atc/vhf-audio-graph.js",
   "/js/ui/atc/wav-export.js",
   "/js/ui/flights-panel.js",
@@ -49,6 +51,7 @@ const STATIC_ASSETS = [
   "/js/ui/map/leaflet-radar.js",
   "/js/ui/map/radar-map.js",
   "/js/ui/metar-panel.js",
+  "/js/ui/notice-bar.js",
   "/js/ui/rules-panel.js",
   "/js/ui/selected-flight-card.js",
   "/js/utils/dom.js",

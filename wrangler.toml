@@ -18,3 +18,10 @@ enabled = true
 
 # Segredos (nunca no repositório): defina com
 #   npx wrangler secret put ADSBLOL_API_KEY
+
+# Banco do painel de administração. O site público só LÊ estações e avisos
+# (sem banco, usa a lista embutida). Criar: npx wrangler d1 create flight-on-time
+[[d1_databases]]
+binding = "DB"
+database_name = "flight-on-time"
+migrations_dir = "worker/migrations"
