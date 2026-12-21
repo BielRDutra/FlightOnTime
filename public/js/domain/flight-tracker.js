@@ -1,14 +1,12 @@
 /**
  * Motor heurístico: acompanha o histórico de cada aeronave e detecta
- * arremetidas (go-around), órbitas de espera (holding) e alternados
- * (mudança de rota confirmada em relação ao plano de voo) no aeroporto base.
+ * arremetidas (go-around) e órbitas de espera (holding) no aeroporto base.
  */
 
 import { getAirlineCategory, getAirlineName } from "../config/airlines.js";
 import { aboveBase, BASE, HOLDING_NEIGHBORS } from "../config/base-airport.js";
 import { AlertType, getAlertMeta, isAlertStatus } from "../config/alerts.js";
 import { GROUND, UNKNOWN } from "../utils/format.js";
-import { DivertDirection, detectDivert, updateFlightPlan } from "./divert-detector.js";
 import { isAlignedWithBaseRunways, isOnBaseRunwayAxis } from "./runway-geometry.js";
 import { haversineNM, signedAngleDiff } from "../utils/geo.js";
 
@@ -124,7 +122,6 @@ export class FlightTrackerEngine {
       const sample = toSample(ac, now);
       const route = this._resolveRoute(sample.callsign, ac);
       const state = this._recordSample(sample);
-      updateFlightPlan(state, route);
 
       if (!sample.isGround) {
         this._classify(state, sample, route, settings);
@@ -192,13 +189,6 @@ export class FlightTrackerEngine {
       reason = `Órbita fechada entre ${HOLDING.minBandNM} e ${HOLDING.maxBandNM} NM de ${BASE.city} (${Math.round(Math.abs(holding.netTurnDeg))}° no mesmo sentido, desloc. ${holding.displacementNM.toFixed(1)}/${holding.pathNM.toFixed(1)} NM a ${sample.distBase.toFixed(1)} NM de ${BASE.icao}).`;
     }
 
-    // Alternado confirmado tem prioridade e permanece enquanto o voo estiver no radar.
-    const divert = settings.enableDivert ? detectDivert(state, sample) : null;
-    if (divert) {
-      type = divert.direction === DivertDirection.FROM_BASE ? AlertType.DIVERT_FROM : AlertType.DIVERT_TO;
-      reason = divert.reason;
-    }
-
     state.statusType = type;
     state.reason = reason;
   }
@@ -248,11 +238,7 @@ function createTrackState(hex, callsign) {
     callsign,
     history: [],
     statusType: AlertType.NORMAL,
-    reason: INITIAL_REASON,
-    plan: null,          // plano de voo travado no primeiro destino conhecido
-    baseApproach: null,  // ponto mais próximo da base na aproximação
-    divertConfirm: 0,    // leituras seguidas com indício de alternado
-    divert: null         // alternado confirmado
+    reason: INITIAL_REASON
   };
 }
 
@@ -407,8 +393,8 @@ function aircraftIdentity(ac, state) {
 }
 
 function buildAlert(ac, state, route, sample) {
-  const origin = state.plan?.origin || (route?.origin && route.origin !== UNKNOWN ? route.origin : UNKNOWN);
-  const originalDest = state.plan?.destination || (route?.destination && route.destination !== UNKNOWN ? route.destination : BASE.icao);
+  const origin = route?.origin && route.origin !== UNKNOWN ? route.origin : UNKNOWN;
+  const destination = route?.destination && route.destination !== UNKNOWN ? route.destination : BASE.icao;
   const { summary, speechText } = describeAlert(state, sample);
   const { hex, callsign, airline, airlineCategory, registration, aircraftType } = aircraftIdentity(ac, state);
 
@@ -423,34 +409,19 @@ function buildAlert(ac, state, route, sample) {
     aircraftType,
     type: state.statusType,
     origin,
-    originalDest,
+    destination,
     distBase: sample.distBase,
     alt: sample.alt,
     gs: sample.gs,
     track: sample.track,
     vrate: sample.vrate,
     reason: state.reason,
-    alternateDest: state.divert?.target || null,
     summary,
     speechText
   };
 }
 
 function describeAlert(state, sample) {
-  if (state.statusType === AlertType.DIVERT_FROM) {
-    const { target, targetCity, plannedDest } = state.divert;
-    return {
-      summary: `${state.callsign} (plano ${plannedDest}) alternou de ${BASE.city} para ${target} (${targetCity})`,
-      speechText: `Alerta de alternado: ${state.callsign} desistiu de ${BASE.city} e segue para ${targetCity}`
-    };
-  }
-  if (state.statusType === AlertType.DIVERT_TO) {
-    const { plannedDest } = state.divert;
-    return {
-      summary: `${state.callsign} (plano ${plannedDest}) alternou para ${BASE.city} (${BASE.icao})`,
-      speechText: `Alerta de alternado: ${state.callsign}, que ia para ${plannedDest}, está pousando em ${BASE.city}`
-    };
-  }
   if (state.statusType === AlertType.GO_AROUND) {
     return {
       summary: `${state.callsign} arremeteu na aproximação de ${BASE.icao} (+${Math.round(sample.vrate)} fpm)`,

@@ -42,7 +42,7 @@ function summaryText(total, visible) {
       : `${visible} de ${total} evento(s) (filtrado por Cia)`;
   }
   if (total > 0) return `0 exibido(s) (${total} oculto(s) pelo filtro)`;
-  return `Monitorando órbitas, arremetidas e alternados em ${BASE.icao}...`;
+  return `Monitorando órbitas e arremetidas em ${BASE.icao}...`;
 }
 
 function alertCard(alert, onSelect) {
@@ -69,13 +69,9 @@ function alertCard(alert, onSelect) {
   return card;
 }
 
-/** Rota do alerta; no alternado, o destino planejado aparece riscado antes do novo destino. */
+/** Rota do alerta: origem → destino. */
 function routeHtml(alert) {
-  const origin = escapeHtml(alert.origin);
-  if (alert.alternateDest && alert.alternateDest !== alert.originalDest) {
-    return `${origin} → <s>${escapeHtml(alert.originalDest)}</s> → <strong>${escapeHtml(alert.alternateDest)}</strong>`;
-  }
-  return `${origin} → <strong>${escapeHtml(alert.originalDest)}</strong>`;
+  return `${escapeHtml(alert.origin)} → <strong>${escapeHtml(alert.destination)}</strong>`;
 }
 
 function hiddenByFilterHtml(hiddenCount) {

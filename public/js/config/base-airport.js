@@ -18,9 +18,9 @@ const REGIONAL_COUNT = 4;
 const REGIONAL_MAX_DIST_NM = 350;
 /** Aeroportos cujo tráfego de chegada/saída cruza a faixa de órbitas (30–87 NM). */
 const HOLDING_NEIGHBOR_MAX_DIST_NM = 107;
-/** Alternado usado na simulação: longe o bastante para não ser "a mesma área". */
-const SIM_ALTERNATE_MIN_NM = 60;
-const SIM_ALTERNATE_MAX_NM = 300;
+/** Vizinho usado na simulação: longe o bastante para não ser "a mesma área". */
+const SIM_NEIGHBOR_MIN_NM = 60;
+const SIM_NEIGHBOR_MAX_NM = 300;
 
 function readBaseIcao() {
   try {
@@ -90,9 +90,9 @@ export const HOLDING_NEIGHBORS = Object.freeze(
   nearby.filter(({ apt, distNM }) => isMajor(apt) && distNM <= HOLDING_NEIGHBOR_MAX_DIST_NM).map(({ apt }) => apt)
 );
 
-/** Alternado usado pelo simulador (Goiânia, em Brasília). */
-export const SIMULATION_ALTERNATE = (
-  nearby.find(({ apt, distNM }) => isMajor(apt) && distNM >= SIM_ALTERNATE_MIN_NM && distNM <= SIM_ALTERNATE_MAX_NM) ||
-  nearby.find(({ distNM }) => distNM >= SIM_ALTERNATE_MIN_NM) ||
+/** Aeroporto vizinho usado pelo simulador (Goiânia, em Brasília). */
+export const SIMULATION_NEIGHBOR = (
+  nearby.find(({ apt, distNM }) => isMajor(apt) && distNM >= SIM_NEIGHBOR_MIN_NM && distNM <= SIM_NEIGHBOR_MAX_NM) ||
+  nearby.find(({ distNM }) => distNM >= SIM_NEIGHBOR_MIN_NM) ||
   nearby[0]
 ).apt;

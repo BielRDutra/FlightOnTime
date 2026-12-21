@@ -11,7 +11,6 @@ import { byId, on, onClick } from "../utils/dom.js";
 const CHECKBOXES = Object.freeze({
   ruleGoAround: "enableGoAround",
   ruleHolding: "enableHolding",
-  ruleDivert: "enableDivert",
   ruleSoundEnabled: "soundEnabled",
   ruleTtsEnabled: "ttsEnabled"
 });

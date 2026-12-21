@@ -1,19 +1,19 @@
 /**
- * Simulador de cenário real: tempestade CB na base com arremetidas, órbitas de
- * espera e alternados — e um voo para um aeroporto vizinho seguindo o plano, que NÃO deve alertar.
+ * Simulador de cenário real: tempestade CB na base com arremetidas e órbitas de
+ * espera — e um voo descendo para um aeroporto vizinho, que NÃO deve alertar.
  *
- * O cenário foi desenhado em Brasília (pistas 11/29, alternado Goiânia). Em
+ * O cenário foi desenhado em Brasília (pistas 11/29, vizinho Goiânia). Em
  * outra base ele é girado para o eixo da pista principal, levado para perto da
  * base e as altitudes mantêm a mesma altura sobre a pista.
  */
 
-import { aboveBase, BASE, REGIONAL_AIRPORTS, SIMULATION_ALTERNATE } from "../config/base-airport.js";
+import { aboveBase, BASE, REGIONAL_AIRPORTS, SIMULATION_NEIGHBOR } from "../config/base-airport.js";
 import { bearingDeg, haversineNM, projectPoint, signedAngleDiff } from "../utils/geo.js";
 import { primaryRunwayAxis } from "./weather.js";
 
 /** Onde o cenário foi desenhado: Brasília e o rumo da cabeceira 11. */
 const SCENARIO_ORIGIN = Object.freeze({ icao: "SBBR", lat: -15.8711, lon: -47.9186, runwayHdg: 88 });
-const ALTERNATE = SIMULATION_ALTERNATE;
+const NEIGHBOR = SIMULATION_NEIGHBOR;
 const ROTATION_DEG = signedAngleDiff(SCENARIO_ORIGIN.runwayHdg, primaryRunwayAxis(BASE).preferred.heading);
 const IS_SCENARIO_ORIGIN = BASE.icao === SCENARIO_ORIGIN.icao && ROTATION_DEG === 0;
 
@@ -28,17 +28,15 @@ function relocate(lat, lon) {
   return projectPoint(BASE.lat, BASE.lon, rotate(radial), distNM);
 }
 
-/** Códigos do cenário trocados pelos da base ("SBBR" = base, "SBGO" = alternado). */
+/** Códigos do cenário trocados pelos da base ("SBBR" = base, "SBGO" = vizinho). */
 function relocateCode(code) {
   if (code === SCENARIO_ORIGIN.icao) return BASE.icao;
-  if (code === "SBGO") return ALTERNATE.icao;
+  if (code === "SBGO") return NEIGHBOR.icao;
   return code === BASE.icao ? SCENARIO_ORIGIN.icao : code;
 }
 
 /** Posição a ``distNM`` de Brasília na radial ``radialDeg`` (coordenadas do cenário). */
 const fromBase = (radialDeg, distNM) => projectPoint(SCENARIO_ORIGIN.lat, SCENARIO_ORIGIN.lon, radialDeg, distNM);
-const [DIVERT_FROM_LAT, DIVERT_FROM_LON] = fromBase(245, 14);
-const [DIVERT_TO_LAT, DIVERT_TO_LON] = fromBase(200, 22);
 const [GYN_PLAN_LAT, GYN_PLAN_LON] = fromBase(40, 24);
 
 const PREWARM_FRAMES = 7;
@@ -56,11 +54,7 @@ const SCENARIO_FLEET = Object.freeze([
   { hex: "e48380", flight: "TAM3804", r: "PR-TYF", t: "A321", origin: "SBSV", destination: "SBBR", lat: -15.20, lon: -47.82, alt: 12000, gs: 225, track: 90, baro_rate: 0, role: "HOLDING_N", squawk: "4155" },
   // Órbita de espera ao sul da TMA (~43 NM)
   { hex: "e49191", flight: "GLO1910", r: "PR-VBF", t: "B38M", origin: "SBSP", destination: "SBBR", lat: -16.58, lon: -48.05, alt: 14000, gs: 230, track: 270, baro_rate: 0, role: "HOLDING_S", squawk: "4188" },
-  // Alternado DE SBBR: plano SBGR→SBBR, desiste na aproximação e segue para Goiânia
-  { hex: "e48c21", flight: "GLO1423", r: "PR-GXA", t: "B38M", origin: "SBGR", destination: "SBBR", lat: DIVERT_FROM_LAT, lon: DIVERT_FROM_LON, alt: 7000, gs: 320, track: 240, baro_rate: 1500, role: "DIVERT_FROM", squawk: "4201" },
-  // Alternado PARA SBBR: plano SBPA→SBBE (Belém), desce para pousar em Brasília
-  { hex: "e48d77", flight: "AZU4570", r: "PR-AXH", t: "E295", origin: "SBPA", destination: "SBBE", lat: DIVERT_TO_LAT, lon: DIVERT_TO_LON, alt: 9500, gs: 240, track: 20, baro_rate: -1200, role: "DIVERT_TO", squawk: "4377" },
-  // Controle: SBSV→SBGO passando por Brasília e descendo para Goiânia (segue o plano: sem alerta)
+  // Controle: SBSV→SBGO passando por Brasília e descendo para Goiânia (tráfego normal: sem alerta)
   { hex: "e48e05", flight: "GLO1622", r: "PR-GUM", t: "B738", origin: "SBSV", destination: "SBGO", lat: GYN_PLAN_LAT, lon: GYN_PLAN_LON, alt: 16000, gs: 300, track: 235, baro_rate: -1500, role: "PLANNED_NEIGHBOR", squawk: "4410" },
   // Voo normal cruzando a região
   { hex: "e40080", flight: "FAB2580", r: "FAB2580", t: "E135", origin: "SBRF", destination: "SBBR", lat: -14.85, lon: -46.85, alt: 28000, gs: 430, track: 228, baro_rate: -1100, role: "NORMAL", squawk: "2051" }
@@ -116,22 +110,9 @@ const BEHAVIORS = Object.freeze({
   }),
   HOLDING_N: holdingProfile(58),
   HOLDING_S: holdingProfile(54),
-  // Sai da aproximação rumo ao alternado (Goiânia, em Brasília), subindo
-  DIVERT_FROM: (plane) => {
-    plane.track = Math.round(bearingDeg(plane.lat, plane.lon, ALTERNATE.lat, ALTERNATE.lon));
-    plane.baro_rate = plane.alt < aboveBase(15000) ? 1500 : 0;
-    plane.alt = Math.min(aboveBase(15000), plane.alt + 400);
-  },
-  // Desce em direção à base até o circuito de pouso
-  DIVERT_TO: (plane) => {
-    plane.track = Math.round(bearingDeg(plane.lat, plane.lon, BASE.lat, BASE.lon));
-    plane.baro_rate = plane.alt > aboveBase(5000) ? -1200 : 0;
-    plane.alt = Math.max(aboveBase(5000), plane.alt - 350);
-    plane.gs = Math.max(160, plane.gs - 8);
-  },
   // Chegada normal no aeroporto vizinho: proa para ele, descendo
   PLANNED_NEIGHBOR: (plane) => {
-    plane.track = Math.round(bearingDeg(plane.lat, plane.lon, ALTERNATE.lat, ALTERNATE.lon));
+    plane.track = Math.round(bearingDeg(plane.lat, plane.lon, NEIGHBOR.lat, NEIGHBOR.lon));
     plane.baro_rate = plane.alt > aboveBase(6000) ? -1500 : 0;
     plane.alt = Math.max(aboveBase(6000), plane.alt - 500);
   },

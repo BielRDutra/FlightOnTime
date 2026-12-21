@@ -1,4 +1,4 @@
-# Flight on time — Radar de Alternados
+# Flight on time — Radar de Órbitas e Arremetidas
 
 Aplicativo Web / PWA de monitoramento aéreo em tempo real para **os aeroportos do Brasil com voos regulares** (128 bases), com **Brasília (`SBBR`) como favorito e padrão**. Alertas sonoros, visuais, por voz e notificações quando aeronaves alternam, arremetem ou entram em órbita de espera na base escolhida.
 
@@ -17,9 +17,7 @@ Aplicativo Web / PWA de monitoramento aéreo em tempo real para **os aeroportos 
   - A adsb.lol permite 500 consultas/dia por IP sem chave: defina o segredo `ADSBLOL_API_KEY` (chave gratuita em https://www.adsb.lol/mmb). Quando uma fonte responde 429, ela fica em pausa pelo tempo pedido e as outras seguem.
 - **METAR ao Vivo (`AviationWeather`)**:
   - Faixa com a base, os vizinhos e as principais bases do Brasil (grande porte + capitais), com o pior tempo primeiro; o METAR da base estima a cabeceira ativa e o risco meteorológico (`BAIXO`, `MODERADO`, `ALTO - CB/TS`).
-- **Motor Heurístico de Detecção (4 Regras)** — calibrado em Brasília; em outras bases os limites de altitude mantêm a mesma altura sobre a pista:
-  - `DIVERT_FROM_BASE` — Voos com plano para a base que chegam à aproximação e seguem para outro aeroporto.
-  - `DIVERT_TO_BASE` — Voos com plano para outro destino que descem para pousar na base.
+- **Motor Heurístico de Detecção (2 Regras)** — calibrado em Brasília; em outras bases os limites de altitude mantêm a mesma altura sobre a pista:
   - `GO_AROUND` — Arremetidas alinhadas ao eixo das pistas da base (com exclusão de decolagens).
   - `HOLDING` — Órbitas de espera em circuito fechado entre 30 e 87 NM (excluindo curvas de STAR e o tráfego normal de aeroportos vizinhos, como Goiânia para Brasília).
 - **Filtro por Companhia Aérea**:
@@ -27,7 +25,7 @@ Aplicativo Web / PWA de monitoramento aéreo em tempo real para **os aeroportos 
 - **Aba Torre — Escuta VHF Real em Segundo Plano**:
   - Mini-player persistente que continua tocando ao trocar de aba, conectado a receptores VHF reais (ex.: **Centro Brasília `128.500 MHz`**, **Brasília Setor `134.000 MHz`**, SP, Curitiba e Campinas) via proxy `/api/atc-stream`, suporte a YouTube Live/Icecast e *Auto-Ducking* automático durante alertas.
 - **Simulador de Cenário Real**:
-  - Botão **⚡ Simular Alertas** para testar tempestade `CB/TS` na base com arremetidas, esperas e alternados (o cenário é girado para o eixo da pista da base).
+  - Botão **⚡ Simular Alertas** para testar tempestade `CB/TS` na base com arremetidas e esperas (o cenário é girado para o eixo da pista da base).
 
 ## Servidor no Cloudflare Workers (JavaScript)
 
@@ -111,7 +109,7 @@ A pasta `android/` contém um aplicativo Android nativo em Kotlin que roda **100
     - `config/` — dados fixos: aeroportos (catálogo gerado), companhias aéreas e filtros, tipos de alerta, canais VHF e camadas do mapa.
     - `utils/` — funções puras de geodésia, formatação, DOM e ponte Android (`window.AndroidBridge`).
     - `data/` — acesso a dados: ADS-B, rotas, METAR, status do APK e o CRUD das configurações do usuário (`LocalDocumentRepository` sobre o `localStorage`).
-    - `domain/` — regras de negócio sem DOM: detecção de órbitas, arremetidas e alternados (`FlightTrackerEngine` e `divert-detector.js`), simulador, meteorologia/pista ativa e o esquema das configurações.
+    - `domain/` — regras de negócio sem DOM: detecção de órbitas e arremetidas (`FlightTrackerEngine`), simulador, meteorologia/pista ativa e o esquema das configurações.
     - `services/` — alertas sonoros, voz e notificações (`AlertDispatcher`) e tela sempre acesa.
     - `ui/` — telas: mapa radar (Leaflet ou Canvas), rádio VHF, painéis, cartão do voo, modal do APK e tela de carregamento.
     - `app.js` — controlador principal (`FlightOnTimeApp`), exposto em `window.bsbApp` para depuração.

@@ -131,7 +131,7 @@ export class AlertDispatcher {
   testAlert() {
     this.unlockAudio();
     this.playTone(AlertType.GO_AROUND);
-    this.speak(`Teste de alerta sonoro ativado. Radar ${BASE.city} monitorando órbitas, arremetidas e alternados.`);
+    this.speak(`Teste de alerta sonoro ativado. Radar ${BASE.city} monitorando órbitas e arremetidas.`);
     this.sendNotification(
       "Flight on time — Teste OK",
       `Alertas sonoros e notificações operacionais em ${BASE.city} (${BASE.icao}).`,

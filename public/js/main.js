@@ -1,6 +1,6 @@
 /**
  * Flight on time Radar — ponto de entrada do Web App / PWA.
- * Monitoramento ADS-B e METAR de órbitas, arremetidas e alternados no aeroporto base (favorito: Brasília).
+ * Monitoramento ADS-B e METAR de órbitas e arremetidas no aeroporto base (favorito: Brasília).
  */
 
 import { FlightOnTimeApp } from "./app.js";

@@ -38,8 +38,7 @@ function selectPlanesWithoutRoute(aircraftList, hasRoute) {
 
 /**
  * O routeset pode responder em dois formatos: ``airport_codes`` ou ``_airports``.
- * Rotas com escala (ex.: SBGR → SBBR → SBGO) guardam as escalas em ``stops``:
- * pousar numa escala não é alternado.
+ * Rotas com escala (ex.: SBGR → SBBR → SBGO) guardam as escalas em ``stops``.
  */
 function parseRoute(item) {
   const codes = item.airport_codes;

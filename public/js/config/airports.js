@@ -24,7 +24,7 @@ const SURVEYED = Object.freeze({
       { name1: "11L", name2: "29R", hdg: 88, lat1: -15.86355, lon1: -47.92760, lat2: -15.86174, lon2: -47.89921 },
       { name1: "11R", name2: "29L", hdg: 88, lat1: -15.88063, lon1: -47.94006, lat2: -15.87877, lon2: -47.91064 }
     ],
-    // Alternados regionais de Brasília (pins no mapa e METAR)
+    // Aeroportos vizinhos de Brasília (pins no mapa e METAR)
     regional: ["SBGO", "SBCF", "SBUL", "SBPJ"]
   }
 });
@@ -96,7 +96,7 @@ const INTERNATIONAL = Object.freeze({
   LEMD: { icao: "LEMD", city: "Madri", lat: 40.4983, lon: -3.5676 }
 });
 
-/** Coordenadas usadas para calcular progresso de rota, vetor até o destino e alternados. */
+/** Coordenadas usadas para calcular progresso de rota, e vetor até o destino. */
 export const AIRPORTS_LOOKUP = Object.freeze({ ...BY_ICAO, ...INTERNATIONAL });
 
 /** Códigos IATA exibidos nos pins do mapa. */

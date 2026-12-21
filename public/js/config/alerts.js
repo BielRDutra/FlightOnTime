@@ -7,24 +7,10 @@ import { BASE } from "./base-airport.js";
 export const AlertType = Object.freeze({
   GO_AROUND: "GO_AROUND",
   HOLDING: "HOLDING",
-  DIVERT_FROM: "DIVERT_FROM_BASE",
-  DIVERT_TO: "DIVERT_TO_BASE",
   NORMAL: "NORMAL"
 });
 
 export const ALERT_META = Object.freeze({
-  [AlertType.DIVERT_FROM]: {
-    label: `ALTERNOU DE ${BASE.icao}`,
-    color: "#c084fc",
-    ttsPrefix: `Alerta de alternado saindo de ${BASE.city}`,
-    priority: 3
-  },
-  [AlertType.DIVERT_TO]: {
-    label: `ALTERNOU PARA ${BASE.icao}`,
-    color: "#38bdf8",
-    ttsPrefix: `Alerta de alternado para ${BASE.city}`,
-    priority: 3
-  },
   [AlertType.GO_AROUND]: {
     label: `ARREMETIDA EM ${BASE.icao}`,
     color: "#fb7185",
