@@ -17,14 +17,16 @@ const ROUTES_CACHE_LIMIT = 600;
 const PRUNE_INTERVAL_MS = 60 * 1000;
 const STALE_TRACK_MS = 15 * 60 * 1000;
 
+/** Estado salvo mais velho que isto não serve para continuar o acompanhamento. */
+const SAVED_STATE_MAX_AGE_MS = 6 * 60 * 1000;
+/** Só o tráfego perto da base é salvo: é onde uma arremetida pode estar em curso. */
+const SAVED_STATE_RADIUS_NM = 40;
+
 /** Parâmetros da regra de arremetida (altitudes calibradas em Brasília: ver ``aboveBase``). */
 const GO_AROUND = Object.freeze({
-  maxCurrentDistNM: 8,
+  // Aproximação: ponto mais baixo no eixo da pista, vindo de fora e descendo
   maxLowPointDistNM: 6.5,
-  runwayStartDistNM: 2.5,
-  runwayStartMaxAltFt: aboveBase(4300),
-  takeoffDistTolNM: 0.15,
-  minHistory: 3,
+  minLowPointAltFt: aboveBase(3100), // altitude 0 de avião já no solo não conta
   descentRateFpm: -300,
   altDropFt: 30,
   minAlignedDescents: 2,
@@ -32,11 +34,21 @@ const GO_AROUND = Object.freeze({
   approachMarginNM: 0.2,
   minApproachGs: 95,
   maxApproachGs: 185,
+  // Subida rápida: basta uma leitura, ainda perto da pista
+  maxClimbDistNM: 8,
   minClimbFt: 350,
   minClimbRateFpm: 700,
   minAccelKt: 6,
   slowApproachGs: 145,
-  fastClimbGs: 150
+  fastClimbGs: 150,
+  // Subida sustentada: leituras seguidas bem acima do ponto mais baixo, em qualquer proa
+  sustainedClimbFt: 500,
+  sustainedSamples: 2,
+  minAirborneGs: 110,
+  maxSustainedDistNM: 30,
+  maxSinceLowPointMs: 6 * 60 * 1000,
+  /** Tempo máximo marcado como arremetida depois do alerta (some antes se pousar). */
+  statusHoldMs: 15 * 60 * 1000
 });
 
 /** Parâmetros da regra de órbita de espera. */
@@ -62,9 +74,13 @@ const NORMAL_REASON = "Operação regular na área de cobertura.";
 const INITIAL_REASON = "Tráfego monitorado dentro dos parâmetros normais.";
 
 export class FlightTrackerEngine {
-  /** @param {() => object} getSettings configurações atuais (regras e limiares) */
-  constructor(getSettings) {
+  /**
+   * @param {() => object} getSettings configurações atuais (regras e limiares)
+   * @param {{now?: () => number}} [options] relógio (trocado nos testes)
+   */
+  constructor(getSettings, { now = Date.now } = {}) {
     this.getSettings = getSettings;
+    this.now = now;
     this.tracks = new Map();       // hex -> estado e histórico de telemetria
     this.routesCache = new Map();  // callsign -> { origin, destination }
     this.activeAlerts = [];        // mais recente primeiro
@@ -75,12 +91,32 @@ export class FlightTrackerEngine {
   reset() {
     this.tracks.clear();
     this.clearAlerts();
+    this.emittedKeys.clear();
     this.lastPruneTs = 0;
   }
 
+  /** Limpa a lista. Arremetidas já avisadas não voltam a alertar enquanto o voo segue marcado. */
   clearAlerts() {
     this.activeAlerts = [];
-    this.emittedKeys.clear();
+    this.emittedKeys = new Set([...this.emittedKeys].filter((key) => key.includes(`:${AlertType.GO_AROUND}:`)));
+  }
+
+  /** Cópia serializável do acompanhamento, para continuar depois de recarregar a página. */
+  exportState() {
+    const tracks = [...this.tracks.values()].filter((state) => state.history.at(-1)?.distBase <= SAVED_STATE_RADIUS_NM);
+    return { savedAt: this.now(), base: BASE.icao, tracks, alerts: this.activeAlerts, emittedKeys: [...this.emittedKeys] };
+  }
+
+  /** Retoma um estado de ``exportState``; ignora o que for antigo, de outra base ou inválido. */
+  importState(saved) {
+    const ageMs = this.now() - saved?.savedAt;
+    if (!(ageMs >= 0 && ageMs <= SAVED_STATE_MAX_AGE_MS) || saved.base !== BASE.icao) return;
+    const list = (value) => (Array.isArray(value) ? value : []);
+    for (const state of list(saved.tracks)) {
+      if (state?.hex && Array.isArray(state.history)) this.tracks.set(state.hex, state);
+    }
+    this.activeAlerts = list(saved.alerts).filter((alert) => alert?.id && isAlertStatus(alert.type));
+    this.emittedKeys = new Set(list(saved.emittedKeys));
   }
 
   /**
@@ -113,7 +149,7 @@ export class FlightTrackerEngine {
    */
   processSnapshot(rawAircraftList, onNewAlert) {
     const settings = this.getSettings();
-    const now = Date.now();
+    const now = this.now();
     const flights = [];
     this._pruneStaleTracks(now);
 
@@ -123,7 +159,9 @@ export class FlightTrackerEngine {
       const route = this._resolveRoute(sample.callsign, ac);
       const state = this._recordSample(sample);
 
-      if (!sample.isGround) {
+      if (sample.isGround) {
+        resetToNormal(state);
+      } else {
         this._classify(state, sample, route, settings);
         this._emitAlertIfNew(state, sample, route, ac, onNewAlert);
       }
@@ -176,10 +214,18 @@ export class FlightTrackerEngine {
     let type = AlertType.NORMAL;
     let reason = NORMAL_REASON;
 
-    const goAround = settings.enableGoAround ? detectGoAround(state, sample, ctx, settings) : null;
-    if (goAround) {
-      type = AlertType.GO_AROUND;
-      reason = `Arremetida detectada a ${sample.distBase.toFixed(1)} NM de ${BASE.icao} (alt mín ${Math.round(goAround.minAlt)} ft -> subindo a +${Math.round(sample.vrate)} fpm e ${Math.round(sample.gs)} kt alinhado à pista).`;
+    if (settings.enableGoAround) {
+      const lowPoint = detectGoAround(state, sample, settings);
+      if (lowPoint) {
+        state.goAround = {
+          ts: sample.ts,
+          reason: `Arremetida em ${BASE.icao}: desceu até ${Math.round(lowPoint.alt)} ft a ${lowPoint.distBase.toFixed(1)} NM na final e voltou a subir (${Math.round(sample.alt)} ft e ${Math.round(sample.gs)} kt a ${sample.distBase.toFixed(1)} NM).`
+        };
+      }
+      if (state.goAround && sample.ts - state.goAround.ts <= GO_AROUND.statusHoldMs) {
+        type = AlertType.GO_AROUND;
+        reason = state.goAround.reason;
+      }
     }
 
     // A órbita, quando presente, tem prioridade sobre a arremetida na mesma leitura.
@@ -195,7 +241,9 @@ export class FlightTrackerEngine {
 
   _emitAlertIfNew(state, sample, route, ac, onNewAlert) {
     if (!isAlertStatus(state.statusType)) return;
-    const key = `${state.hex}:${state.statusType}`;
+    // Cada arremetida do mesmo avião é um evento novo
+    const episode = state.statusType === AlertType.GO_AROUND ? `:${state.goAround.ts}` : "";
+    const key = `${state.hex}:${state.statusType}${episode}`;
     if (this.emittedKeys.has(key)) return;
 
     this.emittedKeys.add(key);
@@ -238,8 +286,16 @@ function createTrackState(hex, callsign) {
     callsign,
     history: [],
     statusType: AlertType.NORMAL,
-    reason: INITIAL_REASON
+    reason: INITIAL_REASON,
+    goAround: null       // última arremetida confirmada: { ts, reason }
   };
+}
+
+/** No solo: encerra a arremetida e a próxima aproximação começa do zero. */
+function resetToNormal(state) {
+  state.statusType = AlertType.NORMAL;
+  state.reason = NORMAL_REASON;
+  state.goAround = null;
 }
 
 function routeContext(route) {
@@ -251,17 +307,13 @@ function routeContext(route) {
 }
 
 // ---------------------------------------------------------------------------
-// REGRA 1: Arremetida (go-around) alinhada às pistas 11/29, excluindo decolagens
+// REGRA 1: Arremetida (go-around): desceu na final da pista e voltou a subir sem pousar.
+// Não depende da rota informada (a fonte erra) e sim do que o avião fez.
 // ---------------------------------------------------------------------------
-function detectGoAround(state, sample, ctx, settings) {
-  const hist = state.history;
-  if (ctx.originIsBase || hist.some((p) => p.isGround) || startedOnRunway(hist)) return null;
-  if (sample.distBase > GO_AROUND.maxCurrentDistNM) return null;
-  if (!isAlignedWithBaseRunways(sample.track)) return null;
-  if (!isOnBaseRunwayAxis(sample.lat, sample.lon, sample.distBase)) return null;
-  if (hist.length < GO_AROUND.minHistory) return null;
-
-  const lowIdx = findLowestPointOnAxis(hist);
+/** Devolve o ponto mais baixo da aproximação abandonada, ou null. */
+function detectGoAround(state, sample, settings) {
+  const hist = currentAirbornePoints(state);
+  const lowIdx = findLowestApproachPoint(hist, settings);
   if (lowIdx < 1 || lowIdx >= hist.length - 1) return null;
 
   const lowPoint = hist[lowIdx];
@@ -269,30 +321,37 @@ function detectGoAround(state, sample, ctx, settings) {
   const matched =
     countAlignedDescents(approach) >= GO_AROUND.minAlignedDescents &&
     approachedFromOutside(approach, lowPoint) &&
-    isLowAndSlowApproach(lowPoint, settings) &&
-    climbedAndAccelerated(sample, lowPoint);
+    (climbedFastNearRunway(sample, lowPoint) || climbedAndStayedUp(hist, lowPoint));
 
-  return matched ? { minAlt: lowPoint.alt } : null;
+  return matched ? lowPoint : null;
 }
 
-/** Decolagem: começou sobre a pista, baixo, e só se afastou da base. */
-function startedOnRunway(hist) {
-  const first = hist[0];
-  return first.distBase <= GO_AROUND.runwayStartDistNM &&
-    first.alt <= GO_AROUND.runwayStartMaxAltFt &&
-    hist.every((p, idx) => idx === 0 || p.distBase >= hist[idx - 1].distBase - GO_AROUND.takeoffDistTolNM);
+/** Histórico depois do último toque no solo e da última arremetida já confirmada. */
+function currentAirbornePoints({ history, goAround }) {
+  let start = 0;
+  history.forEach((p, idx) => {
+    if (p.isGround || (goAround && p.ts <= goAround.ts)) start = idx + 1;
+  });
+  return history.slice(start);
 }
 
-function findLowestPointOnAxis(hist) {
+function findLowestApproachPoint(hist, settings) {
   let lowIdx = -1;
-  for (let i = 0; i < hist.length; i++) {
-    const p = hist[i];
-    const candidate = !p.isGround &&
-      p.distBase <= GO_AROUND.maxLowPointDistNM &&
-      isOnBaseRunwayAxis(p.lat, p.lon, p.distBase);
-    if (candidate && (lowIdx < 0 || p.alt < hist[lowIdx].alt)) lowIdx = i;
-  }
+  hist.forEach((p, idx) => {
+    if (isOnFinal(p, settings) && (lowIdx < 0 || p.alt < hist[lowIdx].alt)) lowIdx = idx;
+  });
   return lowIdx;
+}
+
+/** Baixo, em velocidade de aproximação e no eixo da pista. */
+function isOnFinal(p, settings) {
+  return p.distBase <= GO_AROUND.maxLowPointDistNM &&
+    p.alt >= GO_AROUND.minLowPointAltFt &&
+    p.alt <= aboveBase(settings.goAroundAlt) &&
+    p.gs >= GO_AROUND.minApproachGs &&
+    p.gs <= GO_AROUND.maxApproachGs &&
+    isAlignedWithBaseRunways(p.track) &&
+    isOnBaseRunwayAxis(p.lat, p.lon, p.distBase);
 }
 
 function countAlignedDescents(approach) {
@@ -310,18 +369,30 @@ function approachedFromOutside(approach, lowPoint) {
     approach[0].distBase >= lowPoint.distBase + GO_AROUND.approachMarginNM;
 }
 
-function isLowAndSlowApproach(lowPoint, settings) {
-  return lowPoint.alt <= aboveBase(settings.goAroundAlt) &&
-    lowPoint.gs >= GO_AROUND.minApproachGs &&
-    lowPoint.gs <= GO_AROUND.maxApproachGs;
-}
-
-function climbedAndAccelerated(sample, lowPoint) {
+/** Alerta rápido: uma leitura já mostra subida forte e aceleração, alinhado à pista. */
+function climbedFastNearRunway(sample, lowPoint) {
   const accelerated = sample.gs >= lowPoint.gs + GO_AROUND.minAccelKt ||
     (lowPoint.gs <= GO_AROUND.slowApproachGs && sample.gs >= GO_AROUND.fastClimbGs);
-  return sample.alt >= lowPoint.alt + GO_AROUND.minClimbFt &&
+  return sample.distBase <= GO_AROUND.maxClimbDistNM &&
+    isAlignedWithBaseRunways(sample.track) &&
+    sample.alt >= lowPoint.alt + GO_AROUND.minClimbFt &&
     sample.vrate >= GO_AROUND.minClimbRateFpm &&
     accelerated;
+}
+
+/**
+ * Subida que se manteve: cobre curva cedo, leituras espaçadas (app em segundo
+ * plano) e fontes sem razão de subida. Exige leituras seguidas porque uma só
+ * pode ser erro de altitude.
+ */
+function climbedAndStayedUp(hist, lowPoint) {
+  const recent = hist.slice(-GO_AROUND.sustainedSamples);
+  return recent.length === GO_AROUND.sustainedSamples && recent.every((p) =>
+    p.ts > lowPoint.ts &&
+    p.ts - lowPoint.ts <= GO_AROUND.maxSinceLowPointMs &&
+    p.alt >= lowPoint.alt + GO_AROUND.sustainedClimbFt &&
+    p.gs >= GO_AROUND.minAirborneGs &&
+    p.distBase <= GO_AROUND.maxSustainedDistNM);
 }
 
 // ---------------------------------------------------------------------------

@@ -10,6 +10,7 @@ import { fetchAtcStations, fetchNotices } from "./data/catalog-repository.js";
 import { fetchMetars } from "./data/metar-repository.js";
 import { fetchMissingRoutes } from "./data/route-repository.js";
 import { settingsRepository } from "./data/settings-repository.js";
+import { readTrackerState, saveTrackerState } from "./data/tracker-state-repository.js";
 import { FlightTrackerEngine } from "./domain/flight-tracker.js";
 import { SimulationEngine } from "./domain/simulation.js";
 import { AlertDispatcher } from "./services/alert-dispatcher.js";
@@ -101,6 +102,7 @@ export class FlightOnTimeApp {
 
     this.dispatcher = new AlertDispatcher(() => this.settings);
     this.tracker = new FlightTrackerEngine(() => this.settings);
+    this.tracker.importState(readTrackerState());
     this.sim = new SimulationEngine();
     this.radar = new RadarMapController({
       onSelectFlight: (flight) => this.selectFlight(flight),
@@ -165,9 +167,13 @@ export class FlightOnTimeApp {
       onReset: () => this.resetSettings()
     });
     // Grava alterações pendentes antes de a página sair ou ir para segundo plano
-    window.addEventListener("pagehide", () => this._flushSettings());
+    const saveBeforeLeaving = () => {
+      this._flushSettings();
+      this._saveTracking();
+    };
+    window.addEventListener("pagehide", saveBeforeLeaving);
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") this._flushSettings();
+      if (document.visibilityState === "hidden") saveBeforeLeaving();
     });
   }
 
@@ -495,6 +501,7 @@ export class FlightOnTimeApp {
       const metar = this.fetchMetarLive().finally(() => this.loader.markMetarDone());
       Promise.allSettled([adsb, metar]).then(() => this.loader.finish());
     }
+    this.renderAlerts(); // alertas retomados aparecem antes da primeira leitura
     this._scheduleLivePolling();
   }
 
@@ -514,6 +521,8 @@ export class FlightOnTimeApp {
       const routes = await fetchMissingRoutes(aircraft, (callsign) => this.tracker.hasRoute(callsign));
       routes.forEach(({ callsign, origin, destination, stops }) => this.tracker.setRoute(callsign, origin, destination, { stops }));
       this._processSnapshot(aircraft);
+      // Em segundo plano o sistema pode fechar o app sem avisar
+      if (document.hidden) this._saveTracking();
     } catch (_err) {
       setSourceIndicator("Sem sinal ADS-B (use Simular)", SourceMode.ERROR);
       setText("lastUpdateLabel", `Falha às ${formatTime(Date.now())}`);
@@ -542,6 +551,7 @@ export class FlightOnTimeApp {
     this.dispatcher.unlockAudio(); // aproveita o clique para liberar o áudio
     clearInterval(this.pollTimer);
     this.pollTimer = null;
+    this._saveTracking();
     this.tracker.reset();
     this.sim.start();
 
@@ -562,6 +572,7 @@ export class FlightOnTimeApp {
     this.sim.stop();
     this._stopSimTimer();
     this.tracker.reset();
+    this.tracker.importState(readTrackerState()); // retoma o tráfego real de antes da simulação
     this._hideBanner();
     this.startLiveMode();
   }
@@ -581,6 +592,11 @@ export class FlightOnTimeApp {
   _processSnapshot(aircraft) {
     this.flights = this.tracker.processSnapshot(aircraft, (alert) => this._handleNewAlert(alert));
     this._refreshViews();
+  }
+
+  /** Guarda só o tráfego real: o da simulação não pode voltar como se fosse verdadeiro. */
+  _saveTracking() {
+    if (!this.sim.active) saveTrackerState(this.tracker.exportState());
   }
 
   _handleNewAlert(alert) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = "bsb-alternados-v27";
+const CACHE_NAME = "bsb-alternados-v28";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -21,6 +21,7 @@ const STATIC_ASSETS = [
   "/js/data/metar-repository.js",
   "/js/data/local-document-repository.js",
   "/js/data/settings-repository.js",
+  "/js/data/tracker-state-repository.js",
   "/js/data/route-repository.js",
   "/js/data/server-status-repository.js",
   "/js/domain/flight-tracker.js",

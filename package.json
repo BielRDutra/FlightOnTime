@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Radar de órbitas, arremetidas e alternados (ADS-B + METAR) no Cloudflare Workers.",
+  "description": "Radar de órbitas e arremetidas (ADS-B + METAR) no Cloudflare Workers.",
   "scripts": {
     "dev": "wrangler dev --persist-to .wrangler/state",
     "dev:admin": "wrangler dev -c wrangler.admin.toml --port 8788 --inspector-port 9230 --persist-to .wrangler/state",

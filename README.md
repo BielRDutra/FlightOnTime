@@ -18,7 +18,7 @@ Aplicativo Web / PWA de monitoramento aéreo em tempo real para **os aeroportos 
 - **METAR ao Vivo (`AviationWeather`)**:
   - Faixa com a base, os vizinhos e as principais bases do Brasil (grande porte + capitais), com o pior tempo primeiro; o METAR da base estima a cabeceira ativa e o risco meteorológico (`BAIXO`, `MODERADO`, `ALTO - CB/TS`).
 - **Motor Heurístico de Detecção (2 Regras)** — calibrado em Brasília; em outras bases os limites de altitude mantêm a mesma altura sobre a pista:
-  - `GO_AROUND` — Arremetidas alinhadas ao eixo das pistas da base (com exclusão de decolagens).
+  - `GO_AROUND` — Voos que descem na final da pista da base e voltam a subir sem pousar, mesmo com curva cedo, leituras espaçadas ou fonte sem razão de subida. O voo fica marcado até pousar (ou 15 min). O app precisa ter visto a aproximação: as trilhas dos últimos 6 min ficam salvas no aparelho para sobreviver a um recarregamento.
   - `HOLDING` — Órbitas de espera em circuito fechado entre 30 e 87 NM (excluindo curvas de STAR e o tráfego normal de aeroportos vizinhos, como Goiânia para Brasília).
 - **Filtro por Companhia Aérea**:
   - Filtragem sincronizada entre mapa e lista de voos (`LATAM`, `GOL`, `Azul`, `Voepass`, `Internacionais`, `Cargueiros`, `FAB`, `Executiva`).
