@@ -32,39 +32,14 @@ jobs:
 
       - name: Run unit tests
         working-directory: android
-        run: gradle testReleaseUnitTest --no-daemon
+        run: gradle testDebugUnitTest --no-daemon
 
-      # Os segredos não são entregues a pull requests: neles o APK sai com a chave de debug
-      - name: Prepare signing key
-        if: github.event_name != 'pull_request'
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ] && [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::warning::Sem a chave fixa: este APK não instala por cima do anterior. Veja 'Assinatura do APK' no README."
-            exit 0
-          fi
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::error::Cadastre os dois segredos: ANDROID_KEYSTORE_BASE64 e ANDROID_KEYSTORE_PASSWORD."
-            exit 1
-          fi
-          umask 077
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/flight-on-time.p12"
-          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/flight-on-time.p12" >> "$GITHUB_ENV"
-
-      - name: Build APK
+      - name: Build Debug APK
         working-directory: android
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: gradle assembleRelease --no-daemon
-
-      - name: Remove signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/flight-on-time.p12"
+        run: gradle assembleDebug --no-daemon
 
       - name: Copy APK to repository root
-        run: cp android/app/build/outputs/apk/release/app-release.apk Flight-on-time.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Flight-on-time.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

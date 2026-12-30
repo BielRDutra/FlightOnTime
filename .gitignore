@@ -21,7 +21,6 @@ android/.idea/
 .env.*
 *.keystore
 *.jks
-*.p12
 keystore.properties
 
 # Node / Cloudflare

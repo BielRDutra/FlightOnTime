@@ -3,11 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-/** Chave fixa do APK, preparada pelo workflow. Sem ela (build local ou pull request), usa a de debug. */
-val keystoreFile: String? = System.getenv("ANDROID_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
-/** Cada build publicado é uma versão mais nova que a anterior. */
-val buildNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-
 android {
     namespace = "br.com.bsbalternados.radar"
     compileSdk = 34
@@ -16,26 +11,13 @@ android {
         applicationId = "br.com.bsbalternados.radar"
         minSdk = 26
         targetSdk = 34
-        versionCode = buildNumber
-        versionName = "1.0.$buildNumber"
-    }
-
-    signingConfigs {
-        if (keystoreFile != null) {
-            create("stable") {
-                storeFile = file(keystoreFile)
-                storeType = "pkcs12"
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = "flightontime"
-                keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            }
-        }
+        versionCode = 1
+        versionName = "1.0.0"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("stable") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
