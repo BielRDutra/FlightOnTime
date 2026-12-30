@@ -97,6 +97,18 @@ Os dois têm a logo do app e a da Sylva e podem ser redimensionados: em 4x1 most
 3. Quando concluir, o APK fica na última release do GitHub; o botão **Baixar APK** do app leva direto a ele (`/Flight-on-time.apk`).
 4. Instale no celular Android (autorizando a instalação de fontes desconhecidas).
 
+### Assinatura do APK
+
+O Android só atualiza um app por cima do outro se os dois tiverem a mesma assinatura. A chave é criada uma vez, no computador do dono do app, e fica nos segredos do GitHub (nunca no repositório):
+
+1. `tools/create-android-key.sh` — cria a chave e a senha em `~/FlightOnTime-chave`. Guarde uma cópia dessa pasta: sem ela, quem já tem o app precisará desinstalar para atualizar.
+2. No GitHub, em **Settings → Secrets and variables → Actions → New repository secret**, cadastre:
+   - `ANDROID_KEYSTORE_BASE64` — copiado com `tools/create-android-key.sh chave`.
+   - `ANDROID_KEYSTORE_PASSWORD` — copiado com `tools/create-android-key.sh senha`.
+3. Em **Actions → Build Android APK → Run workflow**, gere o APK.
+
+Sem os segredos, o APK é gerado com uma assinatura diferente a cada vez e o workflow mostra um aviso.
+
 ## Estrutura de Arquivos
 
 - `wrangler.toml` e `package.json` — Configuração do Cloudflare Worker e scripts (`dev`, `deploy`, `test`, `catalog`, `dev:admin`, `deploy:admin`, `db:migrate`).
@@ -122,6 +134,7 @@ Os dois têm a logo do app e a da Sylva e podem ser redimensionados: em 4x1 most
     - `services/` — alertas sonoros, voz e notificações (`AlertDispatcher`) e tela sempre acesa.
     - `ui/` — telas: mapa radar (Leaflet ou Canvas), rádio VHF, painéis, cartão do voo, modal do APK e tela de carregamento.
     - `app.js` — controlador principal (`FlightOnTimeApp`), exposto em `window.bsbApp` para depuração.
+- `tools/create-android-key.sh` — Cria a chave de assinatura do APK (fora do repositório).
 - `tools/build-airport-catalog.mjs` — Gera o catálogo de aeroportos (Web App, servidor e Android) a partir do OurAirports.
 - `android/` — Projeto Android nativo (WebView com o Web App + API local no aparelho, configuração Gradle). Código em `app/src/main/java/br/com/bsbalternados/radar/`:
   - `MainActivity.kt` — Tela única: monta a WebView, liga as peças e trata o botão Voltar.
