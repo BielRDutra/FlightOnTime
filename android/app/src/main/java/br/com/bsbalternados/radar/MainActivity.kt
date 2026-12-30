@@ -16,6 +16,9 @@ import br.com.bsbalternados.radar.web.AndroidBridge
 import br.com.bsbalternados.radar.web.LocalApiRouter
 import br.com.bsbalternados.radar.web.RadarWebViewClient
 import br.com.bsbalternados.radar.web.applyRadarSettings
+import br.com.bsbalternados.radar.widget.AlertsWidgetProvider
+import br.com.bsbalternados.radar.widget.MetarWidgetProvider
+import br.com.bsbalternados.radar.widget.WidgetStore
 
 /** Tela única: abre o Web App do radar numa WebView com API local e alertas nativos. */
 class MainActivity : AppCompatActivity() {
@@ -54,7 +57,7 @@ class MainActivity : AppCompatActivity() {
         return WebView(this).apply {
             setBackgroundColor(Color.parseColor(AppConfig.BACKGROUND_COLOR_HEX))
             applyRadarSettings()
-            addJavascriptInterface(AndroidBridge(notifier, this@MainActivity::applyKeepScreenOn), BRIDGE_NAME)
+            addJavascriptInterface(AndroidBridge(notifier, this@MainActivity::applyKeepScreenOn, this@MainActivity::updateWidgets), BRIDGE_NAME)
             webViewClient = RadarWebViewClient(assetLoader, LocalApiRouter(), this@MainActivity::openInBrowser)
         }
     }
@@ -82,6 +85,13 @@ class MainActivity : AppCompatActivity() {
             }
             if (::webView.isInitialized) webView.keepScreenOn = enabled
         }
+    }
+
+    /** Chamado pelo JavaScript (fora da thread principal) a cada mudança e pelo menos uma vez por minuto. */
+    private fun updateWidgets(stateJson: String) {
+        if (!WidgetStore(this).saveFromApp(stateJson)) return
+        MetarWidgetProvider.render(this)
+        AlertsWidgetProvider.render(this)
     }
 
     private companion object {

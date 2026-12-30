@@ -11,7 +11,8 @@ import br.com.bsbalternados.radar.notifications.AlertNotifier
  */
 class AndroidBridge(
     private val notifier: AlertNotifier,
-    private val onKeepScreenOnChanged: (Boolean) -> Unit
+    private val onKeepScreenOnChanged: (Boolean) -> Unit,
+    private val onWidgetState: (String) -> Unit
 ) {
     @JavascriptInterface
     fun showNotification(title: String, body: String) {
@@ -24,8 +25,15 @@ class AndroidBridge(
         onKeepScreenOnChanged(enabled)
     }
 
+    /** Base, alertas e METAR da base (JSON) para os widgets da tela inicial. */
+    @JavascriptInterface
+    fun updateWidgets(json: String) {
+        if (json.length <= MAX_WIDGET_STATE_LENGTH) onWidgetState(json)
+    }
+
     private companion object {
         const val MAX_TITLE_LENGTH = 80
         const val MAX_BODY_LENGTH = 500
+        const val MAX_WIDGET_STATE_LENGTH = 10_000
     }
 }

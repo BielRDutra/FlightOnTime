@@ -81,6 +81,13 @@ Sem os três segredos o painel responde **503 e fica fechado**.
 
 A pasta `android/` contém um aplicativo Android nativo em Kotlin que roda **100% no celular** sem precisar manter o PC ligado (consulta diretamente Flightradar24, ADSB.fi, ADSB.lol, AviationWeather e os fluxos VHF reais em segundo plano, além de enviar notificações nativas do Android).
 
+### Widgets da tela inicial
+
+Segure um espaço vazio da tela inicial → **Widgets** → **Flight on time**:
+
+- **METAR da base** — risco, vento, visibilidade, temperatura e QNH da base escolhida no app. Funciona com o app fechado: atualiza a cada 30 min ou pelo botão do widget.
+- **Últimos alertas** — até 5 arremetidas e órbitas, com a hora da última leitura. A detecção roda no app: com ele fechado, o widget mantém os últimos dados.
+
 ### Como baixar o `.apk` compilado pelo GitHub Actions
 
 1. Faça o `git push` para o repositório no GitHub.
@@ -119,8 +126,9 @@ A pasta `android/` contém um aplicativo Android nativo em Kotlin que roda **100
   - `config/` — Endereço interno da WebView, área monitorada por base (`MonitorArea`), catálogo de aeroportos gerado e conversão IATA → ICAO.
   - `data/` — Dados sem dependência do Android: cliente HTTP (`http/`), fontes ADS-B com normalização e mesclagem (`adsb/`), METAR (`metar/`) e áudio dos receptores VHF (`atc/`).
   - `web/` — `LocalApiRouter` (rotas `/api/*` atendidas no aparelho), `RadarWebViewClient` (assets, API ou navegador externo), `AndroidBridge` (`window.AndroidBridge`) e configurações de segurança da WebView.
+  - `widget/` — Widgets da tela inicial: METAR da base e últimos alertas (dados enviados por `js/services/widget-publisher.js`).
   - `notifications/` e `power/` — Notificações de alerta e wake lock para o monitoramento continuar com a tela apagada.
-- `.github/workflows/android-apk.yml` — Compilação automática do `.apk` no GitHub Actions.
+- `.github/workflows/android-apk.yml` — Testes e compilação automática do `.apk` no GitHub Actions (em pull requests, sem publicar).
 - `.github/workflows/cloudflare-deploy.yml` — Testes e deploy automático no Cloudflare.
 
 ## Segurança

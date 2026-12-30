@@ -1,4 +1,4 @@
-const CACHE_NAME = "bsb-alternados-v28";
+const CACHE_NAME = "bsb-alternados-v29";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -32,6 +32,7 @@ const STATIC_ASSETS = [
   "/js/main.js",
   "/js/services/alert-dispatcher.js",
   "/js/services/screen-wake-lock.js",
+  "/js/services/widget-publisher.js",
   "/js/ui/alerts-panel.js",
   "/js/ui/apk-modal.js",
   "/js/ui/base-labels.js",

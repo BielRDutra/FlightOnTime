@@ -18,7 +18,7 @@ import br.com.bsbalternados.radar.R
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Notificações de alerta (alternados, arremetidas e órbitas no aeroporto base).
+ * Notificações de alerta (arremetidas e órbitas no aeroporto base).
  *
  * @param launchActivity tela aberta ao tocar na notificação.
  */
@@ -32,10 +32,10 @@ class AlertNotifier(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Alertas de Alternados e Arremetidas",
+            "Alertas de Órbitas e Arremetidas",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Alertas em tempo real de voos alternando ou arremetendo no aeroporto acompanhado"
+            description = "Alertas em tempo real de voos em órbita ou arremetendo no aeroporto acompanhado"
             enableVibration(true)
         }
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

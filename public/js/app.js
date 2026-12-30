@@ -15,6 +15,7 @@ import { FlightTrackerEngine } from "./domain/flight-tracker.js";
 import { SimulationEngine } from "./domain/simulation.js";
 import { AlertDispatcher } from "./services/alert-dispatcher.js";
 import { ScreenWakeLock } from "./services/screen-wake-lock.js";
+import { WidgetPublisher } from "./services/widget-publisher.js";
 import { AtcRadioController } from "./ui/atc/atc-radio-controller.js";
 import {
   hideCriticalBanner,
@@ -89,6 +90,9 @@ export class FlightOnTimeApp {
     this.selectedHex = null;
     this.bannerCallsign = null;
     this.latestBaseMetar = null;
+    /** Último METAR real da base (``latestBaseMetar`` pode ser o da simulação). */
+    this.liveBaseMetar = null;
+    this.widgets = new WidgetPublisher();
     this.lastMetarFetch = 0;
     this.pollTimer = null;
     this.simTimer = null;
@@ -521,6 +525,7 @@ export class FlightOnTimeApp {
       const routes = await fetchMissingRoutes(aircraft, (callsign) => this.tracker.hasRoute(callsign));
       routes.forEach(({ callsign, origin, destination, stops }) => this.tracker.setRoute(callsign, origin, destination, { stops }));
       this._processSnapshot(aircraft);
+      if (!this.sim.active) this.widgets.publish(this.getVisibleAlerts(), this.liveBaseMetar);
       // Em segundo plano o sistema pode fechar o app sem avisar
       if (document.hidden) this._saveTracking();
     } catch (_err) {
@@ -540,6 +545,7 @@ export class FlightOnTimeApp {
     const baseMetar = renderMetarStrip(metars);
     if (baseMetar) {
       this.latestBaseMetar = baseMetar;
+      if (!this.sim.active) this.liveBaseMetar = baseMetar;
       renderActiveRunway(this.flights, baseMetar);
     }
   }
