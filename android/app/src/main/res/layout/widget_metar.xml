@@ -7,9 +7,9 @@
     android:gravity="center_vertical"
     android:orientation="vertical"
     android:paddingStart="14dp"
-    android:paddingTop="6dp"
-    android:paddingEnd="6dp"
-    android:paddingBottom="8dp">
+    android:paddingTop="10dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -17,46 +17,70 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/metarTitle"
+        <ImageView
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="10dp"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_launcher" />
+
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/widget_preview_base"
-            android:textColor="@color/widget_text"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/metarTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:text="@string/widget_preview_base"
+                android:textColor="@color/widget_text"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/widget_metar_label"
+                android:textColor="@color/widget_text_muted"
+                android:textSize="11sp" />
+        </LinearLayout>
 
         <ImageView
-            android:id="@+id/metarRefresh"
-            android:layout_width="40dp"
-            android:layout_height="32dp"
-            android:contentDescription="@string/widget_refresh"
-            android:paddingStart="11dp"
-            android:paddingTop="7dp"
-            android:paddingEnd="11dp"
-            android:paddingBottom="7dp"
-            android:src="@drawable/ic_widget_refresh" />
+            android:id="@+id/metarSylva"
+            android:layout_width="67dp"
+            android:layout_height="30dp"
+            android:layout_marginStart="8dp"
+            android:contentDescription="@string/widget_sylva"
+            android:scaleType="fitCenter"
+            android:src="@drawable/logo_sylva" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingEnd="8dp">
+        android:orientation="horizontal">
 
         <TextView
             android:id="@+id/metarTemp"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="12dp"
+            android:layout_marginEnd="14dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-light"
             android:maxLines="1"
+            android:includeFontPadding="false"
             android:text="@string/widget_preview_temp"
             android:textColor="@color/widget_text"
-            android:textSize="24sp" />
+            android:textSize="32sp" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -72,7 +96,7 @@
                 android:maxLines="1"
                 android:text="@string/widget_preview_wind"
                 android:textColor="@color/widget_text"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
 
             <TextView
                 android:id="@+id/metarDetails"
@@ -90,39 +114,55 @@
         android:id="@+id/metarRaw"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="6dp"
         android:ellipsize="end"
         android:fontFamily="monospace"
         android:maxLines="3"
-        android:paddingEnd="8dp"
+        android:visibility="gone"
         android:textColor="@color/widget_text_muted"
-        android:textSize="11sp"
-        android:visibility="gone" />
+        android:textSize="11sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:orientation="horizontal"
-        android:paddingEnd="8dp">
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
         <TextView
             android:id="@+id/metarRisk"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
             android:maxLines="1"
+            android:background="@drawable/widget_pill_low"
+            android:paddingStart="10dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="3dp"
             android:text="@string/widget_preview_risk"
             android:textColor="@color/widget_green"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textSize="11sp" />
 
         <TextView
             android:id="@+id/metarTime"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
             android:maxLines="1"
+            android:gravity="end"
             android:textColor="@color/widget_text_muted"
             android:textSize="11sp" />
+
+        <ImageView
+            android:id="@+id/metarRefresh"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:padding="8dp"
+            android:contentDescription="@string/widget_refresh"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_refresh" />
     </LinearLayout>
 </LinearLayout>

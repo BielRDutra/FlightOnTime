@@ -88,6 +88,8 @@ Segure um espaço vazio da tela inicial → **Widgets** → **Flight on time**:
 - **METAR da base** — risco, vento, visibilidade, temperatura e QNH da base escolhida no app. Funciona com o app fechado: atualiza a cada 30 min ou pelo botão do widget.
 - **Últimos alertas** — até 5 arremetidas e órbitas, com a hora da última leitura. A detecção roda no app: com ele fechado, o widget mantém os últimos dados.
 
+Os dois têm a logo do app e a da Sylva e podem ser redimensionados: em 4x1 mostram o essencial numa linha; maiores, os detalhes.
+
 ### Como baixar o `.apk` compilado pelo GitHub Actions
 
 1. Faça o `git push` para o repositório no GitHub.

@@ -39,6 +39,15 @@ data class MetarReport(
             return "Vento $from $knots kt" + if (gust.isEmpty()) "" else " raj. ${gust.toInt()}"
         }
 
+    /** Vento resumido para o formato 4x1. Ex.: "110° 18G31 kt". */
+    val shortWindText: String
+        get() {
+            val (dir, speed, gust) = WIND.find(raw)?.destructured ?: return "--"
+            if (speed.toInt() == 0) return "Calmo"
+            val from = if (dir == "VRB") dir else "$dir°"
+            return "$from ${speed.toInt()}" + (if (gust.isEmpty()) "" else "G${gust.toInt()}") + " kt"
+        }
+
     /** Ex.: "Vis. 10+ km", "Vis. 1.800 m" ou "CAVOK". */
     val visibilityText: String
         get() {

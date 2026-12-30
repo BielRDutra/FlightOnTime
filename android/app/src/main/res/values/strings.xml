@@ -7,10 +7,12 @@
     <string name="widget_metar_description">Vento, visibilidade, temperatura e risco meteorológico da base escolhida no app</string>
     <string name="widget_metar_empty">METAR indisponível. Toque em atualizar.</string>
     <string name="widget_refresh">Atualizar METAR</string>
+    <string name="widget_sylva">SYLVA — Tecnologia com Raiz</string>
     <string name="widget_alerts_label">Últimos alertas</string>
     <string name="widget_alerts_description">Arremetidas e órbitas detectadas enquanto o app está em uso</string>
     <string name="widget_alerts_title">Alertas %1$s</string>
     <string name="widget_alerts_empty">Nenhuma órbita ou arremetida detectada.</string>
+    <string name="widget_alerts_empty_short">Sem alertas</string>
     <string name="widget_alerts_never">Abra o app para começar o monitoramento.</string>
     <string name="widget_read_at">Leitura %1$s</string>
     <string name="widget_kind_go_around">Arremetida</string>

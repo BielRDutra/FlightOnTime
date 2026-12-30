@@ -54,7 +54,7 @@ class MetarWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val ACTION_REFRESH = "br.com.bsbalternados.radar.widget.REFRESH_METAR"
-        private const val RAW_TEXT_MIN_HEIGHT_DP = 130
+        private const val RAW_TEXT_MIN_HEIGHT_DP = 190
         /** METAR sai de hora em hora: acima disso o boletim está atrasado. */
         private const val STALE_AFTER_MS = 2 * 60 * 60 * 1000L
 
@@ -67,18 +67,39 @@ class MetarWidgetProvider : AppWidgetProvider() {
             val base = store.base
             val metar = store.metar
             ids.forEach { id ->
-                val showRaw = WidgetSupport.heightDp(manager, id) >= RAW_TEXT_MIN_HEIGHT_DP
-                manager.updateAppWidget(id, buildViews(context, base, metar, showRaw))
+                val size = WidgetSupport.sizeOf(context, manager, id)
+                val views = if (size.isCompact) compactViews(context, base, metar) else fullViews(context, base, metar, size)
+                views.setViewVisibility(R.id.metarSylva, if (size.showSylva) View.VISIBLE else View.GONE)
+                views.setOnClickPendingIntent(R.id.metarRoot, WidgetSupport.openAppIntent(context))
+                views.setOnClickPendingIntent(R.id.metarRefresh, refreshIntent(context))
+                manager.updateAppWidget(id, views)
             }
         }
 
-        private fun buildViews(context: Context, base: WidgetBase, metar: MetarReport?, showRaw: Boolean) =
+        /** Formato 4x1: temperatura, vento e risco numa linha só. */
+        private fun compactViews(context: Context, base: WidgetBase, metar: MetarReport?) =
+            RemoteViews(context.packageName, R.layout.widget_metar_compact).apply {
+                if (metar == null) {
+                    setTextViewText(R.id.metarTemp, "--")
+                    setTextViewText(R.id.metarWind, "${base.icao} • ${base.city}")
+                    setTextViewText(R.id.metarRisk, context.getString(R.string.widget_metar_empty))
+                    setTextColor(R.id.metarRisk, context.getColor(R.color.widget_text_muted))
+                    return@apply
+                }
+                val stale = isStale(metar)
+                val status = if (stale) "Desatualizado" else metar.risk.label
+                setTextViewText(R.id.metarTemp, metar.temperatureText)
+                setTextViewText(R.id.metarWind, "${base.icao} • ${metar.shortWindText}")
+                setTextViewText(R.id.metarRisk, "$status • ${observedTime(metar)}")
+                setTextColor(R.id.metarRisk, context.getColor(if (stale) R.color.widget_text_muted else riskColor(metar.risk)))
+            }
+
+        private fun fullViews(context: Context, base: WidgetBase, metar: MetarReport?, size: WidgetSupport.Size) =
             RemoteViews(context.packageName, R.layout.widget_metar).apply {
+                val showRaw = metar != null && size.heightDp >= RAW_TEXT_MIN_HEIGHT_DP
                 setTextViewText(R.id.metarTitle, "${base.icao} • ${base.city}")
-                setOnClickPendingIntent(R.id.metarRoot, WidgetSupport.openAppIntent(context))
-                setOnClickPendingIntent(R.id.metarRefresh, refreshIntent(context))
-                setViewVisibility(R.id.metarRisk, if (metar == null) View.GONE else View.VISIBLE)
-                setViewVisibility(R.id.metarRaw, if (metar != null && showRaw) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.metarRisk, if (metar == null) View.INVISIBLE else View.VISIBLE)
+                setViewVisibility(R.id.metarRaw, if (showRaw) View.VISIBLE else View.GONE)
                 if (metar == null) {
                     setTextViewText(R.id.metarTemp, "--")
                     setTextViewText(R.id.metarWind, context.getString(R.string.widget_metar_empty))
@@ -88,23 +109,30 @@ class MetarWidgetProvider : AppWidgetProvider() {
                 }
                 setTextViewText(R.id.metarRisk, metar.risk.label)
                 setTextColor(R.id.metarRisk, context.getColor(riskColor(metar.risk)))
+                setInt(R.id.metarRisk, "setBackgroundResource", riskPill(metar.risk))
                 setTextViewText(R.id.metarTemp, metar.temperatureText)
                 setTextViewText(R.id.metarWind, metar.windText)
                 setTextViewText(R.id.metarDetails, "${metar.visibilityText} • ${metar.pressureText}")
-                setTextViewText(R.id.metarTime, observedText(metar.observedAtMs))
+                setTextViewText(R.id.metarTime, (if (isStale(metar)) "Desatualizado " else "Obs. ") + observedTime(metar))
                 setTextViewText(R.id.metarRaw, metar.raw)
             }
 
-        private fun observedText(observedAtMs: Long): String {
-            if (observedAtMs <= 0) return ""
-            val stale = System.currentTimeMillis() - observedAtMs > STALE_AFTER_MS
-            return (if (stale) "Desatualizado • " else "Obs. ") + WidgetSupport.timeText(observedAtMs)
-        }
+        private fun isStale(metar: MetarReport): Boolean =
+            metar.observedAtMs > 0 && System.currentTimeMillis() - metar.observedAtMs > STALE_AFTER_MS
+
+        private fun observedTime(metar: MetarReport): String =
+            if (metar.observedAtMs > 0) WidgetSupport.timeText(metar.observedAtMs) else "--"
 
         private fun riskColor(risk: MeteoRisk): Int = when (risk) {
             MeteoRisk.HIGH -> R.color.widget_red
             MeteoRisk.MEDIUM -> R.color.radar_gold
             MeteoRisk.LOW -> R.color.widget_green
+        }
+
+        private fun riskPill(risk: MeteoRisk): Int = when (risk) {
+            MeteoRisk.HIGH -> R.drawable.widget_pill_high
+            MeteoRisk.MEDIUM -> R.drawable.widget_pill_medium
+            MeteoRisk.LOW -> R.drawable.widget_pill_low
         }
 
         private fun refreshIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
